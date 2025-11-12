@@ -1,51 +1,43 @@
-import { useState } from "react";
-import reactLogo from "./assets/react.svg";
-import { invoke } from "@tauri-apps/api/core";
-import "./App.css";
+// src/App.tsx
+import  { useState } from "react";
+import Header from "./components/Header";
+import MainLayout from "./components/MainLayout";
+import NewFileDialog from "./components/Dialogs/NewFileDialog";
+import { useGrid } from "./context/GridContext";
 
 function App() {
-  const [greetMsg, setGreetMsg] = useState("");
-  const [name, setName] = useState("");
+    const [showNewFileDialog, setShowNewFileDialog] = useState(false);
+    const { dispatch } = useGrid();
 
-  async function greet() {
-    // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
-    setGreetMsg(await invoke("greet", { name }));
-  }
+    const handleCreateNewFile = (
+        fileName: string,
+        width: number,
+        height: number,
+        path: string
+    ) => {
+        console.log("Creating new file:", { fileName, width, height, path });
 
-  return (
-    <main className="container">
-      <h1>Welcome to Tauri + React</h1>
+        // Reset grid first
+        dispatch({ type: "RESET_GRID" });
 
-      <div className="row">
-        <a href="https://vite.dev" target="_blank">
-          <img src="/vite.svg" className="logo vite" alt="Vite logo" />
-        </a>
-        <a href="https://tauri.app" target="_blank">
-          <img src="/tauri.svg" className="logo tauri" alt="Tauri logo" />
-        </a>
-        <a href="https://react.dev" target="_blank">
-          <img src={reactLogo} className="logo react" alt="React logo" />
-        </a>
-      </div>
-      <p>Click on the Tauri, Vite, and React logos to learn more.</p>
+        // Then initialize new grid
+        setTimeout(() => {
+            dispatch({ type: "INIT_GRID", width, height });
+        }, 0);
+    };
 
-      <form
-        className="row"
-        onSubmit={(e) => {
-          e.preventDefault();
-          greet();
-        }}
-      >
-        <input
-          id="greet-input"
-          onChange={(e) => setName(e.currentTarget.value)}
-          placeholder="Enter a name..."
-        />
-        <button type="submit">Greet</button>
-      </form>
-      <p>{greetMsg}</p>
-    </main>
-  );
+    return (
+        <div className="h-screen flex flex-col">
+            <Header onNewFile={() => setShowNewFileDialog(true)} />
+            <MainLayout />
+            {showNewFileDialog && (
+                <NewFileDialog
+                    onClose={() => setShowNewFileDialog(false)}
+                    onCreate={handleCreateNewFile}
+                />
+            )}
+        </div>
+    );
 }
 
 export default App;
