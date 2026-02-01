@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import Header from './Header';
 import NewFileDialog from './NewFileDialog';
+import SaveAsDialog from './SaveAsDialog';
+import OpenFileDialog from './OpenFileDialog';
 import { writeTextFile } from '@tauri-apps/plugin-fs';
 
 interface TileConnections {
@@ -36,6 +38,9 @@ const TileGridCanvas = () => {
     const [currentFilePath, setCurrentFilePath] = useState<string>('');
     const [dragStart, setDragStart] = useState<{row: number, col: number} | null>(null);
     const [isDragging, setIsDragging] = useState(false);
+    const [showSaveAsDialog, setShowSaveAsDialog] = useState(false);
+    const [showOpenFileDialog, setShowOpenFileDialog] = useState(false);
+
 
     // 1. Define your fixed constraints
     const canvasWidth = 800;
@@ -149,6 +154,16 @@ const TileGridCanvas = () => {
         // Otherwise, it's a simple click - place component (only if something is selected)
         else if (!isDragging && selectedComponent !== undefined) {
             const newGrid = grid.map(r => r.map(t => ({...t, connections: {...t.connections}})));
+
+            // Check if trying to place the same component
+            const currentTile = newGrid[row][col];
+            if (currentTile.component?.id === selectedComponent?.id) {
+                // Don't allow replacing with the same component
+                setDragStart(null);
+                setIsDragging(false);
+                return;
+            }
+
             disconnectTile(row, col, newGrid);
             newGrid[row][col].component = selectedComponent;
             setGrid(newGrid);
@@ -458,12 +473,46 @@ const TileGridCanvas = () => {
             alert('Failed to save board: ' + error);
         }
     };
+    const handleSaveAs = async (fileName: string, fullPath: string) => {
+        setCurrentFileName(fileName);
+        setCurrentFilePath(fullPath);
+
+        await handleSave();
+    };
+    const handleOpen = (fileName: string, width: number, height: number, filePath: string, boardData: any) => {
+        console.log('Opening file:', { fileName, width, height, filePath });
+
+        // Store file information
+        setCurrentFileName(fileName);
+        setCurrentFilePath(filePath);
+
+        // Update grid size
+        setGridSize({ rows: height, cols: width });
+
+        // Convert loaded board data back to our grid format
+        const loadedGrid: Tile[][] = boardData.Board.map((row: any[]) =>
+            row.map((tileData: any) => ({
+                component: tileData.State ? components.find(c => c.id === tileData.State) || null : null,
+                connections: {
+                    UP: tileData.connections.UP || false,
+                    DOWN: tileData.connections.DOWN || false,
+                    LEFT: tileData.connections.LEFT || false,
+                    RIGHT: tileData.connections.RIGHT || false
+                }
+            }))
+        );
+
+        setGrid(loadedGrid);
+        setSelectedComponent(undefined as any);
+    };
 
     return (
         <div className="h-screen flex flex-col">
             <Header
                 onNew={() => setShowNewFileDialog(true)}
+                onOpen={() => setShowOpenFileDialog(true)}
                 onSave={handleSave}
+                onSaveAs={() => setShowSaveAsDialog(true)}
                 onAddColumnLeft={handleAddColumnLeft}
                 onAddColumnRight={handleAddColumnRight}
                 onAddRowTop={handleAddRowTop}
@@ -613,6 +662,20 @@ const TileGridCanvas = () => {
                 <NewFileDialog
                     onClose={() => setShowNewFileDialog(false)}
                     onCreate={handleCreateNewFile}
+                />
+            )}
+
+            {showSaveAsDialog && (
+                <SaveAsDialog
+                    initialFileName={currentFileName || 'untitled'}
+                    onClose={() => setShowSaveAsDialog(false)}
+                    onSaveAs={handleSaveAs}
+                />
+            )}
+            {showOpenFileDialog && (
+                <OpenFileDialog
+                    onClose={() => setShowOpenFileDialog(false)}
+                    onOpen={handleOpen}
                 />
             )}
         </div>

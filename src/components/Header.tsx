@@ -2,7 +2,9 @@ import { useState } from 'react';
 
 interface HeaderProps {
     onNew: () => void;
+    onOpen: () => void
     onSave: () => void;
+    onSaveAs: () => void;
     onAddColumnLeft: () => void;
     onAddColumnRight: () => void;
     onAddRowTop: () => void;
@@ -15,7 +17,9 @@ interface HeaderProps {
 
 const Header = ({
                     onNew,
+                    onOpen,
                     onSave,
+                    onSaveAs,
                     onAddColumnLeft,
                     onAddColumnRight,
                     onAddRowTop,
@@ -56,9 +60,11 @@ const Header = ({
                                 New
                             </button>
                             <button
-                                onClick={() => setShowFileMenu(false)}
-                                className="w-full text-left px-4 py-2 hover:bg-gray-100 text-gray-400"
-                                disabled
+                                onClick={() => {
+                                    onOpen();
+                                    setShowFileMenu(false);
+                                }}
+                                className="w-full text-left px-4 py-2 hover:bg-gray-100"
                             >
                                 Open
                             </button>
@@ -72,9 +78,11 @@ const Header = ({
                                 Save
                             </button>
                             <button
-                                onClick={() => setShowFileMenu(false)}
-                                className="w-full text-left px-4 py-2 hover:bg-gray-100 text-gray-400"
-                                disabled
+                                onClick={() => {
+                                    onSaveAs();
+                                    setShowFileMenu(false);
+                                }}
+                                className="w-full text-left px-4 py-2 hover:bg-gray-100"
                             >
                                 Save As
                             </button>
