@@ -2,6 +2,7 @@ import { useState } from 'react';
 
 interface HeaderProps {
     onNew: () => void;
+    onSave: () => void;
     onAddColumnLeft: () => void;
     onAddColumnRight: () => void;
     onAddRowTop: () => void;
@@ -14,6 +15,7 @@ interface HeaderProps {
 
 const Header = ({
                     onNew,
+                    onSave,
                     onAddColumnLeft,
                     onAddColumnRight,
                     onAddRowTop,
@@ -61,9 +63,11 @@ const Header = ({
                                 Open
                             </button>
                             <button
-                                onClick={() => setShowFileMenu(false)}
-                                className="w-full text-left px-4 py-2 hover:bg-gray-100 text-gray-400"
-                                disabled
+                                onClick={() => {
+                                    onSave();
+                                    setShowFileMenu(false);
+                                }}
+                                className="w-full text-left px-4 py-2 hover:bg-gray-100"
                             >
                                 Save
                             </button>

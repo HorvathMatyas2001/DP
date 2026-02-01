@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import Header from './Header';
 import NewFileDialog from './NewFileDialog';
+import { writeTextFile } from '@tauri-apps/plugin-fs';
 
 interface TileConnections {
     UP: boolean;
@@ -31,23 +32,46 @@ const TileGridCanvas = () => {
             connections: { UP: false, DOWN: false, LEFT: false, RIGHT: false }
         })))
     );
+    const [currentFileName, setCurrentFileName] = useState<string>('');
+    const [currentFilePath, setCurrentFilePath] = useState<string>('');
     const [dragStart, setDragStart] = useState<{row: number, col: number} | null>(null);
     const [isDragging, setIsDragging] = useState(false);
 
-    // Dynamic variables
-    const tileBorderWidth = 4; // 4px border
-    const tileGap = 4; // 4px gap between tiles (from grid gap-1)
-    const pipeWidth = 16; // Width of the pipe opening
-    const pipeDepth = tileBorderWidth + (tileGap / 2); // How far the pipe extends
+    // 1. Define your fixed constraints
+    const canvasWidth = 800;
+    const canvasHeight = 800;
+    const internalPadding = 20; // The padding inside the gray box (px)
+
+// 2. Calculate available space after padding and grid gaps
+// Total Gap Space = (number of gaps) * gapSize.
+// Since gap depends on tileSize, we'll use a fixed estimate or a ratio.
+    const estimatedGap = 4;
+    const availableW = canvasWidth - (internalPadding * 2) - (gridSize.cols * estimatedGap);
+    const availableH = canvasHeight - (internalPadding * 2) - (gridSize.rows * estimatedGap);
+
+// 3. Determine the perfect Tile Size to fit the 800px box exactly
+    const tileWidth = Math.floor(availableW / gridSize.cols);
+    const tileHeight = Math.floor(availableH / gridSize.rows);
+    const tileSize = Math.max(20, Math.min(tileWidth, tileHeight)); // Minimum 20px for usability
+
+// 4. Recalculate dynamic visuals based on the new constrained tileSize
+    const strokeColor = '#1a1a1a'; // Change this one value to update everything
+    const strokeWidth = Math.max(1, Math.floor(tileSize * 0.05));
+
+    const tileGap = Math.max(2, Math.floor(tileSize * 0.08));
+    const pipeWidth = Math.max(8, Math.floor(tileSize * 0.25));
+    const pipeDepth = strokeWidth + (tileGap / 2) + 2;
 
     // Define available components
     const components: Component[] = [
-        { id: 'wall', name: 'Wall', color: 'bg-gray-700', icon: '🧱' },
-        { id: 'water', name: 'Water', color: 'bg-blue-400', icon: '💧' },
-        { id: 'grass', name: 'Grass', color: 'bg-green-500', icon: '🌱' },
-        { id: 'fire', name: 'Fire', color: 'bg-red-500', icon: '🔥' },
-        { id: 'tree', name: 'Tree', color: 'bg-green-700', icon: '🌲' },
-        { id: 'rock', name: 'Rock', color: 'bg-gray-500', icon: '🪨' },
+        { id: 'pipe', name: 'Pipe', color: 'bg-slate-400', icon: '' },
+        { id: 'chamber', name: 'Chamber', color: 'bg-indigo-500', icon: '' },
+        { id: 'gauge', name: 'Gauge', color: 'bg-amber-400', icon: '' },
+        { id: 'hv-pump', name: 'H.V. Pump', color: 'bg-cyan-600', icon: '' },
+        { id: 'pumping-stand', name: 'Pumping stand', color: 'bg-emerald-600', icon: '' },
+        { id: 'fore-vacuum', name: 'Fore vacuum pump', color: 'bg-blue-700', icon: '' },
+        { id: 'valve', name: 'Valve', color: 'bg-rose-500', icon: '' },
+        { id: 'venting-valve', name: 'Venting valve', color: 'bg-orange-500', icon: '' },
     ];
 
     const disconnectTile = (row: number, col: number, newGrid: Tile[][]) => {
@@ -267,122 +291,113 @@ const TileGridCanvas = () => {
     };
 
     const renderConnection = (tile: Tile, rowIndex: number, colIndex: number) => {
-        const borderThickness = 2; // Thickness of the pipe border
-        const waterWidth = pipeWidth - (borderThickness * 2); // Inner water width
+        const wallThickness = strokeWidth;
+        const waterWidth = pipeWidth - (wallThickness * 2);
+
+        // Add 1px to the depth so the two halves overlap in the middle
+        const overlapDepth = pipeDepth + 1;
 
         return (
             <>
-                {/* UP Connection - U-shape with opening at TOP (towards the tile above) */}
+                {/* UP Connection */}
                 {tile.connections.UP && rowIndex > 0 && (
                     <div
-                        className="absolute top-0 left-1/2 -translate-x-1/2 bg-black z-10"
+                        className="absolute top-0 left-1/2 -translate-x-1/2 z-10"
                         style={{
                             width: `${pipeWidth}px`,
-                            height: `${pipeDepth}px`,
+                            height: `${overlapDepth}px`, // Using overlapDepth
                             transform: `translate(-50%, -${pipeDepth}px)`,
                         }}
                     >
-                        {/* Left border */}
-                        <div className="absolute left-0 top-0 bg-black" style={{ width: `${borderThickness}px`, height: '100%' }}></div>
-                        {/* Right border */}
-                        <div className="absolute right-0 top-0 bg-black" style={{ width: `${borderThickness}px`, height: '100%' }}></div>
-                        {/* Bottom border */}
-                        <div className="absolute bottom-0 left-0 bg-black" style={{ width: '100%', height: `${borderThickness}px` }}></div>
-                        {/* Water inside */}
+                        <div className="absolute left-0 top-0 h-full" style={{ width: `${wallThickness}px`, backgroundColor: strokeColor }}></div>
+                        <div className="absolute right-0 top-0 h-full" style={{ width: `${wallThickness}px`, backgroundColor: strokeColor }}></div>
+                        <div className="absolute bottom-0 left-0 w-full" style={{ height: `${wallThickness}px`, backgroundColor: strokeColor }}></div>
+
                         <div
                             className="absolute bg-blue-400"
                             style={{
-                                left: `${borderThickness}px`,
-                                bottom: `${borderThickness}px`,
-                                width: `${waterWidth}px`,
-                                height: `calc(100% - ${borderThickness}px)`
+                                left: `${wallThickness - 1}px`,
+                                bottom: `${wallThickness - 1}px`,
+                                width: `${waterWidth + 2}px`,
+                                height: `calc(100% - ${wallThickness - 1}px)`
                             }}
                         ></div>
                     </div>
                 )}
 
-                {/* DOWN Connection - U-shape with opening at BOTTOM (towards the tile below) */}
+                {/* DOWN Connection */}
                 {tile.connections.DOWN && rowIndex < gridSize.rows - 1 && (
                     <div
-                        className="absolute bottom-0 left-1/2 -translate-x-1/2 bg-black z-10"
+                        className="absolute bottom-0 left-1/2 -translate-x-1/2 z-10"
                         style={{
                             width: `${pipeWidth}px`,
-                            height: `${pipeDepth}px`,
+                            height: `${overlapDepth}px`, // Using overlapDepth
                             transform: `translate(-50%, ${pipeDepth}px)`,
                         }}
                     >
-                        {/* Left border */}
-                        <div className="absolute left-0 top-0 bg-black" style={{ width: `${borderThickness}px`, height: '100%' }}></div>
-                        {/* Right border */}
-                        <div className="absolute right-0 top-0 bg-black" style={{ width: `${borderThickness}px`, height: '100%' }}></div>
-                        {/* Top border */}
-                        <div className="absolute top-0 left-0 bg-black" style={{ width: '100%', height: `${borderThickness}px` }}></div>
-                        {/* Water inside */}
+                        <div className="absolute left-0 top-0 h-full" style={{ width: `${wallThickness}px`, backgroundColor: strokeColor }}></div>
+                        <div className="absolute right-0 top-0 h-full" style={{ width: `${wallThickness}px`, backgroundColor: strokeColor }}></div>
+                        <div className="absolute top-0 left-0 w-full" style={{ height: `${wallThickness}px`, backgroundColor: strokeColor }}></div>
+
                         <div
                             className="absolute bg-blue-400"
                             style={{
-                                left: `${borderThickness}px`,
-                                top: `${borderThickness}px`,
-                                width: `${waterWidth}px`,
-                                height: `calc(100% - ${borderThickness}px)`
+                                left: `${wallThickness - 1}px`,
+                                top: `${wallThickness - 1}px`,
+                                width: `${waterWidth + 2}px`,
+                                height: `calc(100% - ${wallThickness - 1}px)`
                             }}
                         ></div>
                     </div>
                 )}
 
-                {/* LEFT Connection - U-shape with opening at LEFT (towards the tile on the left) */}
+                {/* LEFT Connection */}
                 {tile.connections.LEFT && colIndex > 0 && (
                     <div
-                        className="absolute left-0 top-1/2 -translate-y-1/2 bg-black z-10"
+                        className="absolute left-0 top-1/2 -translate-y-1/2 z-10"
                         style={{
-                            width: `${pipeDepth}px`,
+                            width: `${overlapDepth}px`, // Using overlapDepth
                             height: `${pipeWidth}px`,
                             transform: `translate(-${pipeDepth}px, -50%)`,
                         }}
                     >
-                        {/* Top border */}
-                        <div className="absolute left-0 top-0 bg-black" style={{ width: '100%', height: `${borderThickness}px` }}></div>
-                        {/* Bottom border */}
-                        <div className="absolute left-0 bottom-0 bg-black" style={{ width: '100%', height: `${borderThickness}px` }}></div>
-                        {/* Right border */}
-                        <div className="absolute right-0 top-0 bg-black" style={{ width: `${borderThickness}px`, height: '100%' }}></div>
-                        {/* Water inside */}
+                        <div className="absolute left-0 top-0 w-full" style={{ height: `${wallThickness}px`, backgroundColor: strokeColor }}></div>
+                        <div className="absolute left-0 bottom-0 w-full" style={{ height: `${wallThickness}px`, backgroundColor: strokeColor }}></div>
+                        <div className="absolute right-0 top-0 h-full" style={{ width: `${wallThickness}px`, backgroundColor: strokeColor }}></div>
+
                         <div
                             className="absolute bg-blue-400"
                             style={{
-                                right: `${borderThickness}px`,
-                                top: `${borderThickness}px`,
-                                width: `calc(100% - ${borderThickness}px)`,
-                                height: `${waterWidth}px`
+                                right: `${wallThickness - 1}px`,
+                                top: `${wallThickness - 1}px`,
+                                width: `calc(100% - ${wallThickness - 1}px)`,
+                                height: `${waterWidth + 2}px`
                             }}
                         ></div>
                     </div>
                 )}
 
-                {/* RIGHT Connection - U-shape with opening at RIGHT (towards the tile on the right) */}
+                {/* RIGHT Connection */}
                 {tile.connections.RIGHT && colIndex < gridSize.cols - 1 && (
                     <div
-                        className="absolute right-0 top-1/2 -translate-y-1/2 bg-black z-10"
+                        className="absolute right-0 top-1/2 -translate-y-1/2 z-10"
                         style={{
-                            width: `${pipeDepth}px`,
+                            width: `${overlapDepth}px`, // Using overlapDepth
                             height: `${pipeWidth}px`,
                             transform: `translate(${pipeDepth}px, -50%)`,
                         }}
                     >
-                        {/* Top border */}
-                        <div className="absolute left-0 top-0 bg-black" style={{ width: '100%', height: `${borderThickness}px` }}></div>
-                        {/* Bottom border */}
-                        <div className="absolute left-0 bottom-0 bg-black" style={{ width: '100%', height: `${borderThickness}px` }}></div>
-                        {/* Left border */}
-                        <div className="absolute left-0 top-0 bg-black" style={{ width: `${borderThickness}px`, height: '100%' }}></div>
-                        {/* Water inside */}
+                        <div className="absolute left-0 top-0 w-full" style={{ height: `${wallThickness}px`, backgroundColor: strokeColor }}></div>
+                        <div className="absolute left-0 bottom-0 w-full" style={{ height: `${wallThickness}px`, backgroundColor: strokeColor }}></div>
+                        <div className="absolute left-0 top-0 h-full" style={{ width: `${wallThickness}px`, backgroundColor: strokeColor }}></div>
+
                         <div
                             className="absolute bg-blue-400"
                             style={{
-                                left: `${borderThickness}px`,
-                                top: `${borderThickness}px`,
-                                width: `calc(100% - ${borderThickness}px)`,
-                                height: `${waterWidth}px`
+                                left: `${wallThickness - 1}px`,
+                                top: `${wallThickness - 1}px`,
+                                width: `calc(100% - ${wallThickness - 1}px)`,
+                                height: `${waterWidth + 2}px`
                             }}
                         ></div>
                     </div>
@@ -391,8 +406,12 @@ const TileGridCanvas = () => {
         );
     };
 
-    const handleCreateNewFile = (fileName: string, width: number, height: number, path: string) => {
-        console.log('Creating new file:', { fileName, width, height, path });
+    const handleCreateNewFile = (fileName: string, width: number, height: number, fullPath: string) => {
+        console.log('Creating new file:', { fileName, width, height, path: fullPath });
+
+        // Store file information
+        setCurrentFileName(fileName);
+        setCurrentFilePath(fullPath);
 
         // Update grid size
         setGridSize({ rows: height, cols: width });
@@ -409,10 +428,42 @@ const TileGridCanvas = () => {
         setSelectedComponent(undefined as any);
     };
 
+    const handleSave = async () => {
+        if (!currentFilePath) {
+            alert('No file path set. Please create a new file first (File → New).');
+            return;
+        }
+
+        try {
+            // Convert grid to JSON format matching Java structure
+            const boardData = {
+                Board: grid.map(row =>
+                    row.map(tile => ({
+                        State: tile.component ? tile.component.id : null,
+                        connections: {
+                            UP: tile.connections.UP,
+                            DOWN: tile.connections.DOWN,
+                            LEFT: tile.connections.LEFT,
+                            RIGHT: tile.connections.RIGHT
+                        }
+                    }))
+                )
+            };
+
+            await writeTextFile(currentFilePath, JSON.stringify(boardData, null, 2));
+            console.log('Board saved successfully to:', currentFilePath);
+            alert('Board saved successfully!');
+        } catch (error) {
+            console.error('Failed to save board:', error);
+            alert('Failed to save board: ' + error);
+        }
+    };
+
     return (
         <div className="h-screen flex flex-col">
             <Header
                 onNew={() => setShowNewFileDialog(true)}
+                onSave={handleSave}
                 onAddColumnLeft={handleAddColumnLeft}
                 onAddColumnRight={handleAddColumnRight}
                 onAddRowTop={handleAddRowTop}
@@ -425,18 +476,39 @@ const TileGridCanvas = () => {
 
             <div className="flex-1 bg-gray-100 p-8 overflow-auto">
                 <div className="max-w-6xl mx-auto">
-                    <h1 className="text-3xl font-bold text-gray-800 mb-6">Tile Grid Canvas</h1>
+                    <div className="flex items-center justify-between mb-6">
+                        <h1 className="text-3xl font-bold text-gray-800">Vacuum System Designer</h1>
+                        {currentFileName && (
+                            <div className="text-sm text-gray-600">
+                                <span className="font-semibold">File:</span> {currentFileName}.json
+                            </div>
+                        )}
+                    </div>
 
                     <div className="flex gap-8">
                         {/* Component Palette */}
                         <div className="bg-white rounded-lg shadow-lg p-6 w-64">
-                            <h2 className="text-xl font-semibold mb-4 text-gray-700">Component Palette</h2>
+                            <h2 className="text-xl font-semibold mb-4 text-gray-700">Tools</h2>
                             <div className="space-y-2">
+                                {/* Eraser/Remove is now on top */}
+                                <button
+                                    onClick={() => setSelectedComponent(null)}
+                                    className={`w-full p-3 rounded-lg flex items-center gap-3 transition-all mb-4 ${
+                                        selectedComponent === null
+                                            ? 'ring-4 ring-blue-500 scale-105 bg-white border-2 border-gray-300'
+                                            : 'bg-gray-100 hover:bg-gray-200 border border-transparent'
+                                    }`}
+                                >
+                                    <span className="text-2xl">🚫</span>
+                                    <span className="font-medium text-gray-700">Remove (Eraser)</span>
+                                </button>
+
+                                <hr className="mb-4 border-gray-200" />
+
                                 {components.map((component) => (
                                     <button
                                         key={component.id}
                                         onClick={() => {
-                                            // If already selected, deselect it (set to undefined)
                                             if (selectedComponent?.id === component.id) {
                                                 setSelectedComponent(undefined as any);
                                             } else {
@@ -445,30 +517,19 @@ const TileGridCanvas = () => {
                                         }}
                                         className={`w-full p-3 rounded-lg flex items-center gap-3 transition-all ${
                                             selectedComponent?.id === component.id
-                                                ? 'ring-4 ring-blue-500 scale-105'
-                                                : 'hover:bg-gray-100'
+                                                ? 'ring-4 ring-blue-400 scale-105 shadow-md'
+                                                : 'hover:brightness-110'
                                         } ${component.color}`}
                                     >
-                                        <span className="text-2xl">{component.icon}</span>
-                                        <span className="font-medium text-white">{component.name}</span>
+                                        <span className="text-xl text-white">{component.icon}</span>
+                                        <span className="font-medium text-white text-sm">{component.name}</span>
                                     </button>
                                 ))}
-                                <button
-                                    onClick={() => setSelectedComponent(null)}
-                                    className={`w-full p-3 rounded-lg flex items-center gap-3 transition-all ${
-                                        selectedComponent === null
-                                            ? 'ring-4 ring-blue-500 scale-105 bg-white'
-                                            : 'bg-gray-200 hover:bg-gray-300'
-                                    }`}
-                                >
-                                    <span className="text-2xl">🚫</span>
-                                    <span className="font-medium text-gray-700">Eraser</span>
-                                </button>
                             </div>
 
                             <button
                                 onClick={handleClearGrid}
-                                className="w-full mt-4 p-3 bg-red-500 text-white rounded-lg hover:bg-red-600 transition-colors"
+                                className="w-full mt-6 p-3 bg-red-50 text-red-600 border border-red-200 rounded-lg hover:bg-red-600 hover:text-white transition-all font-semibold"
                             >
                                 Clear Grid
                             </button>
@@ -476,40 +537,72 @@ const TileGridCanvas = () => {
 
                         {/* Grid Canvas */}
                         <div className="flex-1">
-                            <div className="bg-white rounded-lg shadow-lg p-6">
-                                <h2 className="text-xl font-semibold mb-4 text-gray-700">Canvas</h2>
-                                <div className="inline-block bg-gray-400 p-1 rounded-lg">
-                                    <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${gridSize.cols}, 64px)` }}>
+                            <div className="bg-white rounded-lg shadow-lg p-6 flex flex-col items-center">
+                                <h2 className="text-xl font-semibold mb-4 text-gray-700 self-start">System Diagram</h2>
+
+                                <div
+                                    className="bg-gray-200 rounded-lg flex items-center justify-center overflow-hidden border border-gray-300"
+                                    style={{ width: `${canvasWidth}px`, height: `${canvasHeight}px` }}
+                                >
+                                    <div
+                                        className="bg-gray-400 relative shadow-xl"
+                                        style={{
+                                            display: 'grid',
+                                            gridTemplateColumns: `repeat(${gridSize.cols}, ${tileSize}px)`,
+                                            gridTemplateRows: `repeat(${gridSize.rows}, ${tileSize}px)`,
+                                            gap: `${tileGap}px`,
+                                            padding: `${internalPadding}px`,
+                                            width: 'fit-content',
+                                            height: 'fit-content',
+                                            overflow: 'visible',
+                                            borderRadius: `${Math.max(12, tileSize * 0.2)}px`
+                                        }}
+                                    >
                                         {grid.map((row, rowIndex) => (
                                             row.map((tile, colIndex) => (
-                                                <div
-                                                    key={`${rowIndex}-${colIndex}`}
-                                                    onMouseDown={() => handleMouseDown(rowIndex, colIndex)}
-                                                    onMouseMove={() => handleMouseMove(rowIndex, colIndex)}
-                                                    onMouseUp={() => handleMouseUp(rowIndex, colIndex)}
-                                                    className={`w-16 h-16 cursor-pointer transition-all hover:opacity-90 flex items-center justify-center text-3xl select-none border-4 border-black rounded-lg relative ${
-                                                        tile.component ? tile.component.color : 'bg-white hover:bg-gray-50'
-                                                    }`}
-                                                >
-                                                    {tile.component?.icon}
-                                                    {renderConnection(tile, rowIndex, colIndex)}
+                                                <div key={`${rowIndex}-${colIndex}`} className="relative" style={{ width: `${tileSize}px`, height: `${tileSize}px` }}>
+                                                    <div
+                                                        onMouseDown={() => handleMouseDown(rowIndex, colIndex)}
+                                                        onMouseMove={() => handleMouseMove(rowIndex, colIndex)}
+                                                        onMouseUp={() => handleMouseUp(rowIndex, colIndex)}
+                                                        className={`cursor-pointer transition-all hover:brightness-95 flex items-center justify-center select-none relative z-20 ${
+                                                            tile.component ? tile.component.color : 'bg-white hover:bg-gray-50'
+                                                        }`}
+                                                        style={{
+                                                            width: '100%',
+                                                            height: '100%',
+                                                            borderWidth: `${strokeWidth}px`,
+                                                            borderStyle: 'solid',
+                                                            borderColor: strokeColor,
+                                                            borderRadius: `${tileSize * 0.15}px`,
+                                                            boxShadow: tile.component ? 'inset 0 2px 4px rgba(0,0,0,0.1)' : 'none'
+                                                        }}
+                                                    >
+                                                        {/* Component Label Badge */}
+                                                        {tile.component && (
+                                                            <div
+                                                                className="absolute top-1 left-1 bg-white border border-black px-1.5 py-0.5 rounded-full z-30 pointer-events-none shadow-sm"
+                                                                style={{
+                                                                    fontSize: `${Math.max(8, Math.floor(tileSize * 0.18))}px`,
+                                                                    maxWidth: '90%',
+                                                                    overflow: 'hidden',
+                                                                    textOverflow: 'ellipsis',
+                                                                    whiteSpace: 'nowrap',
+                                                                    fontWeight: '700',
+                                                                    color: 'black',
+                                                                    lineHeight: '1'
+                                                                }}
+                                                            >
+                                                                {tile.component.name}
+                                                            </div>
+                                                        )}
+
+                                                        {renderConnection(tile, rowIndex, colIndex)}
+                                                    </div>
                                                 </div>
                                             ))
                                         ))}
                                     </div>
-                                </div>
-                                <div className="mt-4 space-y-2">
-                                    <p className="text-sm text-gray-600">
-                                        {selectedComponent
-                                            ? `Selected: ${selectedComponent.name}`
-                                            : 'Select a component from the palette or use the eraser'}
-                                    </p>
-                                    <p className="text-xs text-gray-500">
-                                        💡 Click to place • Click & drag to adjacent tile to connect
-                                    </p>
-                                    <p className="text-xs text-gray-500">
-                                        🔗 Connected tiles show pipe connectors
-                                    </p>
                                 </div>
                             </div>
                         </div>
