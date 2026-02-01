@@ -19,9 +19,15 @@ interface Component {
     icon: string;
 }
 
+interface ComponentState {
+    vacuum: 'vacuum' | 'air';
+    control: 'on' | 'off' | 'open' | 'closed';
+}
+
 interface Tile {
     component: Component | null;
     connections: TileConnections;
+    state: ComponentState;
 }
 
 const TileGridCanvas = () => {
@@ -31,7 +37,8 @@ const TileGridCanvas = () => {
     const [grid, setGrid] = useState<Tile[][]>(
         Array(8).fill(null).map(() => Array(8).fill(null).map(() => ({
             component: null,
-            connections: { UP: false, DOWN: false, LEFT: false, RIGHT: false }
+            connections: { UP: false, DOWN: false, LEFT: false, RIGHT: false },
+            state: { vacuum: 'air', control: 'closed' }  // Add this line
         })))
     );
     const [currentFileName, setCurrentFileName] = useState<string>('');
@@ -132,6 +139,11 @@ const TileGridCanvas = () => {
             setGrid(newGrid);
         }
     };
+    const createEmptyTile = (): Tile => ({
+        component: null,
+        connections: { UP: false, DOWN: false, LEFT: false, RIGHT: false },
+        state: { vacuum: 'air', control: 'closed' }
+    });
 
     const handleMouseDown = (row: number, col: number) => {
         setDragStart({ row, col });
@@ -142,6 +154,38 @@ const TileGridCanvas = () => {
         if (dragStart && (dragStart.row !== row || dragStart.col !== col)) {
             setIsDragging(true);
         }
+    };
+    const handleControlClick = (row: number, col: number, e: React.MouseEvent) => {
+        e.stopPropagation(); // Prevent tile click
+
+        const newGrid = grid.map(r => r.map(t => ({...t, connections: {...t.connections}, state: {...t.state}})));
+        const tile = newGrid[row][col];
+
+        if (!tile.component) return;
+
+        const componentId = tile.component.id;
+
+        // Toggle control based on component type
+        if (['pumping-stand', 'hv-pump', 'fore-vacuum'].includes(componentId)) {
+            tile.state.control = tile.state.control === 'on' ? 'off' : 'on';
+        } else if (['valve', 'venting-valve'].includes(componentId)) {
+            tile.state.control = tile.state.control === 'open' ? 'closed' : 'open';
+        }
+
+        setGrid(newGrid);
+    };
+
+    const handleVacuumClick = (row: number, col: number, e: React.MouseEvent) => {
+        e.stopPropagation(); // Prevent tile click
+
+        const newGrid = grid.map(r => r.map(t => ({...t, connections: {...t.connections}, state: {...t.state}})));
+        const tile = newGrid[row][col];
+
+        if (!tile.component) return;
+
+        tile.state.vacuum = tile.state.vacuum === 'air' ? 'vacuum' : 'air';
+
+        setGrid(newGrid);
     };
 
     const handleMouseUp = (row: number, col: number) => {
@@ -155,10 +199,8 @@ const TileGridCanvas = () => {
         else if (!isDragging && selectedComponent !== undefined) {
             const newGrid = grid.map(r => r.map(t => ({...t, connections: {...t.connections}})));
 
-            // Check if trying to place the same component
             const currentTile = newGrid[row][col];
             if (currentTile.component?.id === selectedComponent?.id) {
-                // Don't allow replacing with the same component
                 setDragStart(null);
                 setIsDragging(false);
                 return;
@@ -166,6 +208,8 @@ const TileGridCanvas = () => {
 
             disconnectTile(row, col, newGrid);
             newGrid[row][col].component = selectedComponent;
+            // Reset state when placing new component
+            newGrid[row][col].state = { vacuum: 'air', control: selectedComponent ? 'off' : 'closed' };
             setGrid(newGrid);
         }
 
@@ -177,14 +221,15 @@ const TileGridCanvas = () => {
         setGrid(Array(gridSize.rows).fill(null).map(() =>
             Array(gridSize.cols).fill(null).map(() => ({
                 component: null,
-                connections: { UP: false, DOWN: false, LEFT: false, RIGHT: false }
+                connections: { UP: false, DOWN: false, LEFT: false, RIGHT: false },
+                state: { vacuum: 'air', control: 'closed' }
             }))
         ));
     };
     // Add column to the left
     const handleAddColumnLeft = () => {
         const newGrid = grid.map(row => [
-            { component: null, connections: { UP: false, DOWN: false, LEFT: false, RIGHT: false } },
+            createEmptyTile(),
             ...row
         ]);
         setGrid(newGrid);
@@ -195,7 +240,7 @@ const TileGridCanvas = () => {
     const handleAddColumnRight = () => {
         const newGrid = grid.map(row => [
             ...row,
-            { component: null, connections: { UP: false, DOWN: false, LEFT: false, RIGHT: false } }
+            createEmptyTile()
         ]);
         setGrid(newGrid);
         setGridSize({ rows: gridSize.rows, cols: gridSize.cols + 1 });
@@ -203,10 +248,7 @@ const TileGridCanvas = () => {
 
     // Add row to the top
     const handleAddRowTop = () => {
-        const newRow = Array(gridSize.cols).fill(null).map(() => ({
-            component: null,
-            connections: { UP: false, DOWN: false, LEFT: false, RIGHT: false }
-        }));
+        const newRow = Array(gridSize.cols).fill(null).map(createEmptyTile);
         const newGrid = [newRow, ...grid];
         setGrid(newGrid);
         setGridSize({ rows: gridSize.rows + 1, cols: gridSize.cols });
@@ -214,10 +256,7 @@ const TileGridCanvas = () => {
 
     // Add row to the bottom
     const handleAddRowBottom = () => {
-        const newRow = Array(gridSize.cols).fill(null).map(() => ({
-            component: null,
-            connections: { UP: false, DOWN: false, LEFT: false, RIGHT: false }
-        }));
+        const newRow = Array(gridSize.cols).fill(null).map(createEmptyTile);
         const newGrid = [...grid, newRow];
         setGrid(newGrid);
         setGridSize({ rows: gridSize.rows + 1, cols: gridSize.cols });
@@ -435,7 +474,8 @@ const TileGridCanvas = () => {
         setGrid(Array(height).fill(null).map(() =>
             Array(width).fill(null).map(() => ({
                 component: null,
-                connections: { UP: false, DOWN: false, LEFT: false, RIGHT: false }
+                connections: { UP: false, DOWN: false, LEFT: false, RIGHT: false },
+                state: { vacuum: 'air', control: 'closed' }
             }))
         ));
 
@@ -450,7 +490,6 @@ const TileGridCanvas = () => {
         }
 
         try {
-            // Convert grid to JSON format matching Java structure
             const boardData = {
                 Board: grid.map(row =>
                     row.map(tile => ({
@@ -460,7 +499,8 @@ const TileGridCanvas = () => {
                             DOWN: tile.connections.DOWN,
                             LEFT: tile.connections.LEFT,
                             RIGHT: tile.connections.RIGHT
-                        }
+                        },
+                        state: tile.state
                     }))
                 )
             };
@@ -482,14 +522,10 @@ const TileGridCanvas = () => {
     const handleOpen = (fileName: string, width: number, height: number, filePath: string, boardData: any) => {
         console.log('Opening file:', { fileName, width, height, filePath });
 
-        // Store file information
         setCurrentFileName(fileName);
         setCurrentFilePath(filePath);
-
-        // Update grid size
         setGridSize({ rows: height, cols: width });
 
-        // Convert loaded board data back to our grid format
         const loadedGrid: Tile[][] = boardData.Board.map((row: any[]) =>
             row.map((tileData: any) => ({
                 component: tileData.State ? components.find(c => c.id === tileData.State) || null : null,
@@ -498,7 +534,8 @@ const TileGridCanvas = () => {
                     DOWN: tileData.connections.DOWN || false,
                     LEFT: tileData.connections.LEFT || false,
                     RIGHT: tileData.connections.RIGHT || false
-                }
+                },
+                state: tileData.state || { vacuum: 'air', control: 'closed' }
             }))
         );
 
@@ -614,7 +651,7 @@ const TileGridCanvas = () => {
                                                         onMouseDown={() => handleMouseDown(rowIndex, colIndex)}
                                                         onMouseMove={() => handleMouseMove(rowIndex, colIndex)}
                                                         onMouseUp={() => handleMouseUp(rowIndex, colIndex)}
-                                                        className={`cursor-pointer transition-all hover:brightness-95 flex items-center justify-center select-none relative z-20 ${
+                                                        className={`cursor-pointer transition-all hover:brightness-95 flex flex-col items-center justify-between select-none relative z-20 ${
                                                             tile.component ? tile.component.color : 'bg-white hover:bg-gray-50'
                                                         }`}
                                                         style={{
@@ -624,7 +661,8 @@ const TileGridCanvas = () => {
                                                             borderStyle: 'solid',
                                                             borderColor: strokeColor,
                                                             borderRadius: `${tileSize * 0.15}px`,
-                                                            boxShadow: tile.component ? 'inset 0 2px 4px rgba(0,0,0,0.1)' : 'none'
+                                                            boxShadow: tile.component ? 'inset 0 2px 4px rgba(0,0,0,0.1)' : 'none',
+                                                            padding: `${Math.max(2, tileSize * 0.05)}px`
                                                         }}
                                                     >
                                                         {/* Component Label Badge */}
@@ -643,6 +681,50 @@ const TileGridCanvas = () => {
                                                                 }}
                                                             >
                                                                 {tile.component.name}
+                                                            </div>
+                                                        )}
+
+                                                        {/* Status and Control Section at Bottom */}
+                                                        {tile.component && (
+                                                            <div
+                                                                className="w-full flex items-center justify-center gap-1 z-30"
+                                                                style={{
+                                                                    fontSize: `${Math.max(6, Math.floor(tileSize * 0.12))}px`,
+                                                                    marginTop: 'auto'
+                                                                }}
+                                                            >
+                                                                {/* Vacuum Status Button */}
+                                                                <button
+                                                                    onClick={(e) => handleVacuumClick(rowIndex, colIndex, e)}
+                                                                    className="px-1 py-0.5 rounded font-bold border border-black transition-colors"
+                                                                    style={{
+                                                                        fontSize: `${Math.max(6, Math.floor(tileSize * 0.1))}px`,
+                                                                        backgroundColor: tile.state.vacuum === 'vacuum' ? '#a78bfa' : '#e0e7ff',
+                                                                        color: 'black'
+                                                                    }}
+                                                                >
+                                                                    {tile.state.vacuum === 'vacuum' ? 'VAC' : 'AIR'}
+                                                                </button>
+
+                                                                {/* Control Button (for pumps and valves) */}
+                                                                {(['pumping-stand', 'hv-pump', 'fore-vacuum', 'valve', 'venting-valve'].includes(tile.component.id)) && (
+                                                                    <button
+                                                                        onClick={(e) => handleControlClick(rowIndex, colIndex, e)}
+                                                                        className="px-1 py-0.5 rounded font-bold border border-black transition-colors"
+                                                                        style={{
+                                                                            fontSize: `${Math.max(6, Math.floor(tileSize * 0.1))}px`,
+                                                                            backgroundColor:
+                                                                                (tile.state.control === 'on' || tile.state.control === 'open')
+                                                                                    ? '#22c55e'
+                                                                                    : '#ef4444',
+                                                                            color: 'white'
+                                                                        }}
+                                                                    >
+                                                                        {tile.state.control === 'on' ? 'ON' :
+                                                                            tile.state.control === 'off' ? 'OFF' :
+                                                                                tile.state.control === 'open' ? 'OPEN' : 'CLOSED'}
+                                                                    </button>
+                                                                )}
                                                             </div>
                                                         )}
 
