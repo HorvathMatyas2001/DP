@@ -1,0 +1,23 @@
+import { Tile, Grid, GridSize } from '../types';
+
+export const createEmptyTile = (): Tile => ({
+    component: null,
+    connections: { UP: false, DOWN: false, LEFT: false, RIGHT: false },
+    state: { vacuum: 'air', control: 'closed' }
+});
+
+export const createEmptyGrid = (rows: number, cols: number): Grid => {
+    return Array(rows).fill(null).map(() =>
+        Array(cols).fill(null).map(() => createEmptyTile())
+    );
+};
+
+export const calculateTileSize = (gridSize: GridSize, canvasWidth: number, canvasHeight: number, padding: number, estimatedGap: number) => {
+    const availableW = canvasWidth - (padding * 2) - (gridSize.cols * estimatedGap);
+    const availableH = canvasHeight - (padding * 2) - (gridSize.rows * estimatedGap);
+
+    const tileWidth = Math.floor(availableW / gridSize.cols);
+    const tileHeight = Math.floor(availableH / gridSize.rows);
+
+    return Math.max(20, Math.min(tileWidth, tileHeight));
+};

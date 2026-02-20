@@ -4,7 +4,7 @@ import { readTextFile } from '@tauri-apps/plugin-fs';
 
 interface OpenFileDialogProps {
     onClose: () => void;
-    onOpen: (fileName: string, width: number, height: number, filePath: string, boardData: any) => void;
+    onOpen: (fileName: string, width: number, height: number, filePath: string) => void;
 }
 
 const OpenFileDialog = ({ onClose, onOpen }: OpenFileDialogProps) => {
@@ -58,7 +58,7 @@ const OpenFileDialog = ({ onClose, onOpen }: OpenFileDialogProps) => {
 
             console.log('Loaded file:', { fileName, width, height, path: selected });
 
-            onOpen(fileName, width, height, selected, boardData);
+            onOpen(fileName, width, height, selected);
             onClose();
         } catch (err) {
             console.error('Error opening file:', err);
