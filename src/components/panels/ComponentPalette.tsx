@@ -6,13 +6,15 @@ interface ComponentPaletteProps {
     selectedComponent: Component | null | undefined;
     onSelectComponent: (component: Component | null | undefined) => void;
     onClearGrid: () => void;
+    className?: string;
 }
 
 const ComponentPalette: React.FC<ComponentPaletteProps> = ({
                                                                components,
                                                                selectedComponent,
                                                                onSelectComponent,
-                                                               onClearGrid
+                                                               onClearGrid,
+                                                               className
                                                            }) => {
     const handleComponentClick = (component: Component) => {
         if (selectedComponent?.id === component.id) {
@@ -23,23 +25,25 @@ const ComponentPalette: React.FC<ComponentPaletteProps> = ({
     };
 
     return (
-        <div className="bg-white rounded-lg shadow-lg p-6 w-64">
-            <h2 className="text-xl font-semibold mb-4 text-gray-700">Tools</h2>
-            <div className="space-y-2">
-                {/* Eraser/Remove */}
+        <div className={`bg-white rounded-lg shadow-lg flex flex-col overflow-hidden border border-gray-200 ${className}`}>
+            <div className="p-4 border-b border-gray-100 bg-gray-50/50">
+                <h2 className="text-lg font-bold text-gray-700">Tools</h2>
+            </div>
+
+            {/* Scrollable Area */}
+            <div className="flex-1 overflow-y-auto p-3 space-y-2">
+                {/* Eraser Button */}
                 <button
                     onClick={() => onSelectComponent(null)}
-                    className={`w-full p-3 rounded-lg flex items-center gap-3 transition-all mb-4 ${
+                    className={`w-full p-2 rounded-md flex items-center gap-2 transition-all border-2 ${
                         selectedComponent === null
-                            ? 'ring-4 ring-blue-500 scale-105 bg-white border-2 border-gray-300'
-                            : 'bg-gray-100 hover:bg-gray-200 border border-transparent'
+                            ? 'border-blue-500 bg-blue-50'
+                            : 'border-transparent bg-gray-100 hover:bg-gray-200'
                     }`}
                 >
-                    <span className="text-2xl">🚫</span>
-                    <span className="font-medium text-gray-700">Remove (Eraser)</span>
+                    <span className="text-xl">🚫</span>
+                    <span className="font-medium text-gray-700 text-sm">Eraser</span>
                 </button>
-
-                <hr className="mb-4 border-gray-200" />
 
                 {components.map((component) => (
                     <button
@@ -47,22 +51,25 @@ const ComponentPalette: React.FC<ComponentPaletteProps> = ({
                         onClick={() => handleComponentClick(component)}
                         className={`w-full p-3 rounded-lg flex items-center gap-3 transition-all ${
                             selectedComponent?.id === component.id
-                                ? 'ring-4 ring-blue-400 scale-105 shadow-md'
-                                : 'hover:brightness-110'
+                                ? 'border-white ring-2 ring-blue-500 shadow-sm scale-[0.98]'
+                                : 'border-transparent hover:brightness-105'
                         } ${component.color}`}
                     >
-                        <span className="text-xl text-white">{component.icon}</span>
-                        <span className="font-medium text-white text-sm">{component.name}</span>
+                        <span className="text-lg">{component.icon || '📦'}</span>
+                        <span className="font-medium text-white text-xs truncate">{component.name}</span>
                     </button>
                 ))}
-            </div>
 
-            <button
-                onClick={onClearGrid}
-                className="w-full mt-6 p-3 bg-red-50 text-red-600 border border-red-200 rounded-lg hover:bg-red-600 hover:text-white transition-all font-semibold"
-            >
-                Clear Grid
-            </button>
+                {/* Clear Grid moved inside scroll list */}
+                <div className="pt-4 mt-2 border-t border-gray-100">
+                    <button
+                        onClick={onClearGrid}
+                        className="w-full p-2 bg-red-50 text-red-600 border border-red-200 rounded-md hover:bg-red-600 hover:text-white transition-all text-xs font-bold"
+                    >
+                        Clear Grid
+                    </button>
+                </div>
+            </div>
         </div>
     );
 };

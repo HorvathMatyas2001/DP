@@ -8,8 +8,6 @@ export const DIMENSION_LIMITS = {
 } as const;
 
 export const CANVAS_CONFIG = {
-    WIDTH: 800,
-    HEIGHT: 800,
     INTERNAL_PADDING: 20,
     ESTIMATED_GAP: 4,
 } as const;

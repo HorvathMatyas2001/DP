@@ -12,9 +12,12 @@
   "app": {
     "windows": [
       {
-        "title": "dp",
+        "title": "Vacuum System Designer",
         "width": 800,
-        "height": 600
+        "height": 600,
+        "minWidth": 600,
+        "minHeight": 500,
+        "resizable": true
       }
     ],
     "security": {

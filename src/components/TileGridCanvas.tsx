@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useRef, useLayoutEffect } from 'react';
 import Header from './Header';
 import NewFileDialog from './NewFileDialog';
 import SaveAsDialog from './SaveAsDialog';
@@ -11,10 +11,12 @@ import { useGrid } from '../hooks/useGrid';
 import { useFileOperations } from '../hooks/useFileOperations';
 import { Component, TilePosition } from '../types';
 import { COMPONENTS, CANVAS_CONFIG } from '../utils/constants';
-import { calculateTileSize } from '../utils/gridHelpers';
 import { getTileStatus } from '../utils/validationHelpers';
 
 const TileGridCanvas = () => {
+    const containerRef = useRef<HTMLDivElement>(null);
+    const [containerDim, setContainerDim] = useState({ width: 0, height: 0 });
+
     const [showNewFileDialog, setShowNewFileDialog] = useState(false);
     const [showSaveAsDialog, setShowSaveAsDialog] = useState(false);
     const [showOpenFileDialog, setShowOpenFileDialog] = useState(false);
@@ -25,21 +27,50 @@ const TileGridCanvas = () => {
     const gridHook = useGrid(8, 8);
     const fileOps = useFileOperations();
 
-    // Calculate tile sizing
-    const tileSize = calculateTileSize(
-        gridHook.gridSize,
-        CANVAS_CONFIG.WIDTH,
-        CANVAS_CONFIG.HEIGHT,
-        CANVAS_CONFIG.INTERNAL_PADDING,
-        CANVAS_CONFIG.ESTIMATED_GAP
-    );
+    // Measure container
+    useLayoutEffect(() => {
+        const updateSize = () => {
+            if (containerRef.current) {
+                setContainerDim({
+                    width: containerRef.current.clientWidth,
+                    height: containerRef.current.clientHeight
+                });
+            }
+        };
+        window.addEventListener('resize', updateSize);
+        updateSize();
+        return () => window.removeEventListener('resize', updateSize);
+    }, []);
 
-    // Dynamic visual calculations
-    const strokeColor = '#1a1a1a';
-    const strokeWidth = Math.max(1, Math.floor(tileSize * 0.05));
-    const tileGap = Math.max(2, Math.floor(tileSize * 0.08));
-    const pipeWidth = Math.max(8, Math.floor(tileSize * 0.25));
-    const pipeDepth = strokeWidth + (tileGap / 2) + 2;
+    // Dynamic tile size
+    const calculateDynamicTileSize = () => {
+        const { cols, rows } = gridHook.gridSize;
+        // We must subtract the padding and ALL gaps before dividing
+        const totalGapW = (cols - 1) * CANVAS_CONFIG.ESTIMATED_GAP;
+        const totalGapH = (rows - 1) * CANVAS_CONFIG.ESTIMATED_GAP;
+        const totalPadding = CANVAS_CONFIG.INTERNAL_PADDING * 2;
+
+        // Use floor to ensure we don't exceed the container by sub-pixels
+        const w = Math.floor((containerDim.width - totalPadding - totalGapW) / cols);
+        const h = Math.floor((containerDim.height - totalPadding - totalGapH) / rows);
+
+        // Ensure tiles don't disappear if window is tiny
+        return {
+            w: Math.max(30, w),
+            h: Math.max(30, h)
+        };
+    };
+
+    const { w: tileW, h: tileH } = calculateDynamicTileSize();
+
+    // Visual scaling
+    // We use Math.min(tileW, tileH) as a base for scaling strokes and fonts
+    const strokeColor = '#1a1a1a'; // Define this explicitly
+    const baseScale = Math.min(tileW, tileH); //
+    const strokeWidth = Math.max(1, Math.floor(baseScale * 0.05)); //
+    const tileGap = CANVAS_CONFIG.ESTIMATED_GAP; //
+    const pipeWidth = Math.max(8, Math.floor(baseScale * 0.25)); //
+    const pipeDepth = strokeWidth + (tileGap / 2) + 2; //
 
     // Mouse handlers
     const handleMouseDown = (row: number, col: number) => {
@@ -159,7 +190,7 @@ const TileGridCanvas = () => {
     };
 
     return (
-        <div className="h-screen flex flex-col">
+        <div className="h-screen flex flex-col overflow-hidden bg-gray-100">
             <Header
                 onNew={() => setShowNewFileDialog(true)}
                 onOpen={() => setShowOpenFileDialog(true)}
@@ -175,183 +206,169 @@ const TileGridCanvas = () => {
                 onRemoveRowBottom={() => handleRemoveRow('bottom')}
             />
 
-            <div className="flex-1 bg-gray-100 p-8 overflow-auto">
-                <div className="max-w-7xl mx-auto">
-                    <div className="flex items-center justify-between mb-6">
-                        <h1 className="text-3xl font-bold text-gray-800">Vacuum System Designer</h1>
+            {/* Main Content */}
+            <div className="flex-1 flex min-h-0 p-4 gap-4 overflow-hidden items-stretch">
+
+                {/* Component Palette */}
+                <div className="flex-none w-40 lg:w-64 flex flex-col">
+                    <ComponentPalette
+                        className="h-full"
+                        components={COMPONENTS}
+                        selectedComponent={selectedComponent}
+                        onSelectComponent={setSelectedComponent}
+                        onClearGrid={gridHook.clearGrid}
+                    />
+                </div>
+
+                {/* Grid Canvas */}
+                <div className="flex-1 flex flex-col min-w-0 bg-white rounded-lg shadow-lg p-4">
+                    <div className="flex items-center justify-between mb-2">
+                        <h2 className="text-lg font-semibold text-gray-700">System Diagram</h2>
                         {fileOps.currentFileName && (
-                            <div className="text-sm text-gray-600">
+                            <div className="text-xs text-gray-600">
                                 <span className="font-semibold">File:</span> {fileOps.currentFileName}.json
                             </div>
                         )}
                     </div>
 
-                    <div className="flex gap-8">
-                        {/* Component Palette */}
-                        <ComponentPalette
-                            components={COMPONENTS}
-                            selectedComponent={selectedComponent}
-                            onSelectComponent={setSelectedComponent}
-                            onClearGrid={gridHook.clearGrid}
-                        />
-
-                        {/* Grid Canvas */}
-                        <div className="flex-1">
-                            <div className="bg-white rounded-lg shadow-lg p-6 flex flex-col items-center">
-                                <h2 className="text-xl font-semibold mb-4 text-gray-700 self-start">System Diagram</h2>
-
-                                <div
-                                    className="bg-gray-200 rounded-lg flex items-center justify-center overflow-hidden border border-gray-300"
-                                    style={{ width: `${CANVAS_CONFIG.WIDTH}px`, height: `${CANVAS_CONFIG.HEIGHT}px` }}
-                                >
+                    <div
+                        ref={containerRef}
+                        className="flex-1 bg-gray-200 rounded-lg overflow-hidden flex items-center justify-center"
+                    >
+                        <div
+                            style={{
+                                display: 'grid',
+                                gridTemplateColumns: `repeat(${gridHook.gridSize.cols}, ${tileW}px)`,
+                                gridTemplateRows: `repeat(${gridHook.gridSize.rows}, ${tileH}px)`,
+                                gap: `${tileGap}px`,
+                                padding: `${CANVAS_CONFIG.INTERNAL_PADDING}px`,
+                            }}
+                        >
+                            {gridHook.grid.map((row, rowIndex) =>
+                                row.map((tile, colIndex) => (
                                     <div
-                                        className="bg-gray-400 relative shadow-xl"
-                                        style={{
-                                            display: 'grid',
-                                            gridTemplateColumns: `repeat(${gridHook.gridSize.cols}, ${tileSize}px)`,
-                                            gridTemplateRows: `repeat(${gridHook.gridSize.rows}, ${tileSize}px)`,
-                                            gap: `${tileGap}px`,
-                                            padding: `${CANVAS_CONFIG.INTERNAL_PADDING}px`,
-                                            width: 'fit-content',
-                                            height: 'fit-content',
-                                            overflow: 'visible',
-                                            borderRadius: `${Math.max(12, tileSize * 0.2)}px`
-                                        }}
+                                        key={`${rowIndex}-${colIndex}`}
+                                        className="relative"
+                                        style={{ width: `${tileW}px`, height: `${tileH}px` }}
                                     >
-                                        {gridHook.grid.map((row, rowIndex) => (
-                                            row.map((tile, colIndex) => (
+                                        <div
+                                            onMouseDown={() => handleMouseDown(rowIndex, colIndex)}
+                                            onMouseMove={() => handleMouseMove(rowIndex, colIndex)}
+                                            onMouseUp={() => handleMouseUp(rowIndex, colIndex)}
+                                            onContextMenu={(e) => handleRightClick(rowIndex, colIndex, e)}
+                                            className={`cursor-pointer transition-all hover:brightness-95 flex flex-col items-center justify-between select-none relative z-20 ${
+                                                tile.component ? tile.component.color : 'bg-white hover:bg-gray-50'
+                                            }`}
+                                            style={{
+                                                width: '100%',
+                                                height: '100%',
+                                                borderWidth: `${strokeWidth}px`,
+                                                borderStyle: 'solid',
+                                                borderColor: strokeColor,
+                                                borderRadius: `${baseScale * 0.15}px`,
+                                                padding: `${Math.max(2, baseScale * 0.05)}px`
+                                            }}
+                                        >
+                                            {/* Label */}
+                                            {tile.component && (
                                                 <div
-                                                    key={`${rowIndex}-${colIndex}`}
-                                                    className="relative"
-                                                    style={{ width: `${tileSize}px`, height: `${tileSize}px` }}
+                                                    className="absolute top-1 left-1 bg-white border border-black px-1.5 py-0.5 rounded-full z-30 pointer-events-none shadow-sm"
+                                                    style={{
+                                                        fontSize: `${Math.max(8, Math.floor(baseScale * 0.18))}px`,
+                                                        maxWidth: '60%',
+                                                        overflow: 'hidden',
+                                                        textOverflow: 'ellipsis',
+                                                        whiteSpace: 'nowrap',
+                                                        fontWeight: '700',
+                                                        lineHeight: '1'
+                                                    }}
                                                 >
-                                                    <div
-                                                        onMouseDown={() => handleMouseDown(rowIndex, colIndex)}
-                                                        onMouseMove={() => handleMouseMove(rowIndex, colIndex)}
-                                                        onMouseUp={() => handleMouseUp(rowIndex, colIndex)}
-                                                        onContextMenu={(e) => handleRightClick(rowIndex, colIndex, e)}
-                                                        className={`cursor-pointer transition-all hover:brightness-95 flex flex-col items-center justify-between select-none relative z-20 ${
-                                                            tile.component ? tile.component.color : 'bg-white hover:bg-gray-50'
-                                                        }`}
+                                                    {tile.component.name}
+                                                </div>
+                                            )}
+
+                                            {/* Status */}
+                                            {tile.component && (
+                                                <TileStatusIndicator
+                                                    status={getTileStatus(tile)}
+                                                    tileSize={baseScale}
+                                                />
+                                            )}
+
+                                            {/* Controls */}
+                                            {tile.component && (
+                                                <div
+                                                    className="w-full flex items-center justify-center gap-1 z-30"
+                                                    style={{
+                                                        fontSize: `${Math.max(6, Math.floor(baseScale * 0.12))}px`,
+                                                        marginTop: 'auto'
+                                                    }}
+                                                >
+                                                    <button
+                                                        onClick={(e) => handleVacuumClick(rowIndex, colIndex, e)}
+                                                        className="px-1 py-0.5 rounded font-bold border border-black"
                                                         style={{
-                                                            width: '100%',
-                                                            height: '100%',
-                                                            borderWidth: `${strokeWidth}px`,
-                                                            borderStyle: 'solid',
-                                                            borderColor: strokeColor,
-                                                            borderRadius: `${tileSize * 0.15}px`,
-                                                            boxShadow: tile.component ? 'inset 0 2px 4px rgba(0,0,0,0.1)' : 'none',
-                                                            padding: `${Math.max(2, tileSize * 0.05)}px`
+                                                            fontSize: `${Math.max(6, Math.floor(baseScale * 0.1))}px`,
+                                                            backgroundColor: tile.state.vacuum === 'vacuum' ? '#a78bfa' : '#e0e7ff'
                                                         }}
                                                     >
-                                                        {/* Component Label Badge */}
-                                                        {tile.component && (
-                                                            <div
-                                                                className="absolute top-1 left-1 bg-white border border-black px-1.5 py-0.5 rounded-full z-30 pointer-events-none shadow-sm"
-                                                                style={{
-                                                                    fontSize: `${Math.max(8, Math.floor(tileSize * 0.18))}px`,
-                                                                    maxWidth: '60%',
-                                                                    overflow: 'hidden',
-                                                                    textOverflow: 'ellipsis',
-                                                                    whiteSpace: 'nowrap',
-                                                                    fontWeight: '700',
-                                                                    color: 'black',
-                                                                    lineHeight: '1'
-                                                                }}
-                                                            >
-                                                                {tile.component.name}
-                                                            </div>
-                                                        )}
+                                                        {tile.state.vacuum === 'vacuum' ? 'VAC' : 'AIR'}
+                                                    </button>
 
-                                                        {/* Warning and Error Indicators */}
-                                                        {tile.component && (
-                                                            <TileStatusIndicator
-                                                                status={getTileStatus(tile)}
-                                                                tileSize={tileSize}
-                                                            />
-                                                        )}
-
-                                                        {/* Status and Control Section at Bottom */}
-                                                        {tile.component && (
-                                                            <div
-                                                                className="w-full flex items-center justify-center gap-1 z-30"
-                                                                style={{
-                                                                    fontSize: `${Math.max(6, Math.floor(tileSize * 0.12))}px`,
-                                                                    marginTop: 'auto'
-                                                                }}
-                                                            >
-                                                                <button
-                                                                    onClick={(e) => handleVacuumClick(rowIndex, colIndex, e)}
-                                                                    className="px-1 py-0.5 rounded font-bold border border-black transition-colors"
-                                                                    style={{
-                                                                        fontSize: `${Math.max(6, Math.floor(tileSize * 0.1))}px`,
-                                                                        backgroundColor: tile.state.vacuum === 'vacuum' ? '#a78bfa' : '#e0e7ff',
-                                                                        color: 'black'
-                                                                    }}
-                                                                >
-                                                                    {tile.state.vacuum === 'vacuum' ? 'VAC' : 'AIR'}
-                                                                </button>
-
-                                                                {(['pumping-stand', 'hv-pump', 'fore-vacuum', 'valve', 'venting-valve'].includes(tile.component.id)) && (
-                                                                    <button
-                                                                        onClick={(e) => handleControlClick(rowIndex, colIndex, e)}
-                                                                        className="px-1 py-0.5 rounded font-bold border border-black transition-colors"
-                                                                        style={{
-                                                                            fontSize: `${Math.max(6, Math.floor(tileSize * 0.1))}px`,
-                                                                            backgroundColor:
-                                                                                (tile.state.control === 'on' || tile.state.control === 'open')
-                                                                                    ? '#22c55e'
-                                                                                    : '#ef4444',
-                                                                            color: 'white'
-                                                                        }}
-                                                                    >
-                                                                        {tile.state.control === 'on' ? 'ON' :
-                                                                            tile.state.control === 'off' ? 'OFF' :
-                                                                                tile.state.control === 'open' ? 'OPEN' : 'CLOSED'}
-                                                                    </button>
-                                                                )}
-                                                            </div>
-                                                        )}
-
-                                                        {/* Connections */}
-                                                        <TileConnection
-                                                            tile={tile}
-                                                            rowIndex={rowIndex}
-                                                            colIndex={colIndex}
-                                                            gridSize={gridHook.gridSize}
-                                                            strokeColor={strokeColor}
-                                                            strokeWidth={strokeWidth}
-                                                            pipeWidth={pipeWidth}
-                                                            pipeDepth={pipeDepth}
-                                                        />
-                                                    </div>
+                                                    {(['pumping-stand','hv-pump','fore-vacuum','valve','venting-valve'].includes(tile.component.id)) && (
+                                                        <button
+                                                            onClick={(e) => handleControlClick(rowIndex, colIndex, e)}
+                                                            className="px-1 py-0.5 rounded font-bold border border-black text-white"
+                                                            style={{
+                                                                fontSize: `${Math.max(6, Math.floor(baseScale * 0.1))}px`,
+                                                                backgroundColor:
+                                                                    (tile.state.control === 'on' || tile.state.control === 'open')
+                                                                        ? '#22c55e'
+                                                                        : '#ef4444'
+                                                            }}
+                                                        >
+                                                            {tile.state.control === 'on' ? 'ON'
+                                                                : tile.state.control === 'off' ? 'OFF'
+                                                                    : tile.state.control === 'open' ? 'OPEN'
+                                                                        : 'CLOSED'}
+                                                        </button>
+                                                    )}
                                                 </div>
-                                            ))
-                                        ))}
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
+                                            )}
 
-                        {/* Info Panel */}
-                        <InfoPanel
-                            selectedTile={selectedTile}
-                            tile={selectedTile ? gridHook.grid[selectedTile.row]?.[selectedTile.col] : null}
-                            onVacuumClick={(e) => selectedTile && handleVacuumClick(selectedTile.row, selectedTile.col, e)}
-                            onControlClick={(e) => selectedTile && handleControlClick(selectedTile.row, selectedTile.col, e)}
-                        />
+                                            {/* Connections */}
+                                            <TileConnection
+                                                tile={tile}
+                                                rowIndex={rowIndex}
+                                                colIndex={colIndex}
+                                                gridSize={gridHook.gridSize}
+                                                strokeColor={strokeColor}
+                                                strokeWidth={strokeWidth}
+                                                pipeWidth={pipeWidth}
+                                                pipeDepth={pipeDepth}
+                                            />
+                                        </div>
+                                    </div>
+                                ))
+                            )}
+                        </div>
                     </div>
+                </div>
+
+                {/* Info Panel */}
+                <div className="flex-none w-40 lg:w-80 flex flex-col">
+                    <InfoPanel
+                        className="h-full"
+                        selectedTile={selectedTile}
+                        tile={selectedTile ? gridHook.grid[selectedTile.row]?.[selectedTile.col] : null}
+                        onVacuumClick={(e) => selectedTile && handleVacuumClick(selectedTile.row, selectedTile.col, e)}
+                        onControlClick={(e) => selectedTile && handleControlClick(selectedTile.row, selectedTile.col, e)}
+                    />
                 </div>
             </div>
 
             {/* Dialogs */}
-            {showNewFileDialog && (
-                <NewFileDialog
-                    onClose={() => setShowNewFileDialog(false)}
-                    onCreate={handleCreateNewFile}
-                />
-            )}
-
+            {showNewFileDialog && <NewFileDialog onClose={() => setShowNewFileDialog(false)} onCreate={handleCreateNewFile} />}
             {showSaveAsDialog && (
                 <SaveAsDialog
                     initialFileName={fileOps.currentFileName || 'untitled'}
@@ -359,13 +376,7 @@ const TileGridCanvas = () => {
                     onSaveAs={handleSaveAs}
                 />
             )}
-
-            {showOpenFileDialog && (
-                <OpenFileDialog
-                    onClose={() => setShowOpenFileDialog(false)}
-                    onOpen={(fileName, width, height, filePath) => handleOpen(filePath)}
-                />
-            )}
+            {showOpenFileDialog && <OpenFileDialog onClose={() => setShowOpenFileDialog(false)} onOpen={(filePath) => handleOpen(filePath)} />}
         </div>
     );
 };

@@ -7,21 +7,23 @@ interface InfoPanelProps {
     tile: Tile | null;
     onVacuumClick: (e: React.MouseEvent) => void;
     onControlClick: (e: React.MouseEvent) => void;
+    className?: string
 }
 
 const InfoPanel: React.FC<InfoPanelProps> = ({
                                                  selectedTile,
                                                  tile,
                                                  onVacuumClick,
-                                                 onControlClick
+                                                 onControlClick,
+                                                 className
                                              }) => {
+    const containerClasses = `bg-white rounded-lg shadow-lg flex flex-col overflow-hidden border border-gray-200 ${className}`;
+
     if (!selectedTile || !tile?.component) {
         return (
-            <div className="bg-white rounded-lg shadow-lg p-6 w-80">
-                <h2 className="text-xl font-semibold mb-4 text-gray-700">Info Panel</h2>
-                <div className="text-center text-gray-500 py-8">
-                    <p className="text-sm">Right-click on a component tile to view details</p>
-                </div>
+            <div className={containerClasses}>
+                <div className="p-4 border-b border-gray-100"><h2 className="text-lg font-bold">Info</h2></div>
+                <div className="p-4 text-center text-gray-400 text-xs italic">Select a component</div>
             </div>
         );
     }
@@ -30,27 +32,32 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
     const connectionCount = getConnectionCount(tile);
 
     return (
-        <div className="bg-white rounded-lg shadow-lg p-6 w-80">
-            <h2 className="text-xl font-semibold mb-4 text-gray-700">Info Panel</h2>
+        <div className={`bg-white rounded-lg shadow-lg flex flex-col border border-gray-200 overflow-hidden ${className || 'w-80'}`}>
+            {/* Header - Stays fixed at the top */}
+            <div className="p-4 border-b border-gray-100 bg-gray-50/50 flex-none">
+                <h2 className="text-lg font-bold text-gray-700 truncate">Info Panel</h2>
+            </div>
 
-            <div className="space-y-4">
-                {/* Component Preview */}
+            {/* Scrollable Content Area */}
+            <div className="flex-1 overflow-y-auto p-4 space-y-6 scrollbar-thin scrollbar-thumb-gray-300">
+
+                {/* Component Preview - Scaled down for small screens */}
                 <div className="flex flex-col items-center">
                     <div
-                        className={`w-32 h-32 rounded-lg flex flex-col items-center justify-between border-4 border-black shadow-md ${component.color}`}
+                        className={`w-24 h-24 lg:w-32 lg:h-32 rounded-lg flex flex-col items-center justify-between border-2 lg:border-4 border-black shadow-md shrink-0 ${component.color}`}
                         style={{ padding: '8px' }}
                     >
-                        <div className="bg-white border border-black px-2 py-1 rounded-full text-xs font-bold">
+                        <div className="bg-white border border-black px-2 py-0.5 rounded-full text-[10px] lg:text-xs font-bold truncate max-w-full">
                             {component.name}
                         </div>
 
-                        <div className="flex gap-2 mt-auto">
-                            <div className="px-2 py-1 bg-white border border-black rounded text-xs font-bold">
+                        <div className="flex flex-wrap justify-center gap-1 mt-auto">
+                            <div className="px-1.5 py-0.5 bg-white border border-black rounded text-[9px] lg:text-xs font-bold">
                                 {tile.state.vacuum === 'vacuum' ? 'VAC' : 'AIR'}
                             </div>
                             {component.activeElement && (
                                 <div
-                                    className="px-2 py-1 border border-black rounded text-xs font-bold text-white"
+                                    className="px-1.5 py-0.5 border border-black rounded text-[9px] lg:text-xs font-bold text-white"
                                     style={{
                                         backgroundColor:
                                             (tile.state.control === 'on' || tile.state.control === 'open')
@@ -58,26 +65,28 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
                                                 : '#ef4444'
                                     }}
                                 >
-                                    {tile.state.control === 'on' ? 'ON' :
-                                        tile.state.control === 'off' ? 'OFF' :
-                                            tile.state.control === 'open' ? 'OPEN' : 'CLOSED'}
+                                    {(tile.state.control === 'on' || tile.state.control === 'off')
+                                        ? tile.state.control.toUpperCase()
+                                        : (tile.state.control === 'open' ? 'OPEN' : 'CLOSED')}
                                 </div>
                             )}
                         </div>
                     </div>
-                    <p className="mt-2 text-sm font-semibold text-gray-700">{component.name}</p>
+                    <p className="mt-2 text-xs lg:text-sm font-semibold text-gray-700 text-center break-words w-full px-2">
+                        {component.name}
+                    </p>
                 </div>
 
                 {/* Action Controls */}
                 <div className="border-t pt-4">
-                    <h3 className="font-semibold text-sm mb-2">Actions</h3>
+                    <h3 className="font-bold text-xs uppercase tracking-wider text-gray-400 mb-3">Actions</h3>
                     <div className="space-y-2">
                         <button
                             onClick={onVacuumClick}
-                            className="w-full px-3 py-2 rounded-lg border-2 border-gray-300 hover:border-blue-400 transition-colors flex justify-between items-center"
+                            className="w-full px-3 py-2 rounded-lg border border-gray-200 hover:bg-blue-50 hover:border-blue-300 transition-all flex flex-wrap justify-between items-center gap-2"
                         >
-                            <span className="text-sm font-medium">Vacuum State:</span>
-                            <span className="text-sm font-bold px-2 py-1 rounded bg-gray-100">
+                            <span className="text-xs font-medium text-gray-600">Vacuum:</span>
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-gray-100 text-gray-800">
                                 {tile.state.vacuum === 'vacuum' ? 'VACUUM' : 'AIR'}
                             </span>
                         </button>
@@ -85,13 +94,13 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
                         {component.activeElement && (
                             <button
                                 onClick={onControlClick}
-                                className="w-full px-3 py-2 rounded-lg border-2 border-gray-300 hover:border-blue-400 transition-colors flex justify-between items-center"
+                                className="w-full px-3 py-2 rounded-lg border border-gray-200 hover:bg-blue-50 hover:border-blue-300 transition-all flex flex-wrap justify-between items-center gap-2"
                             >
-                                <span className="text-sm font-medium">
+                                <span className="text-xs font-medium text-gray-600">
                                     {['valve', 'venting-valve'].includes(component.id) ? 'Valve:' : 'Power:'}
                                 </span>
                                 <span
-                                    className="text-sm font-bold px-2 py-1 rounded text-white"
+                                    className="text-[10px] font-bold px-2 py-0.5 rounded text-white"
                                     style={{
                                         backgroundColor:
                                             (tile.state.control === 'on' || tile.state.control === 'open')
@@ -108,55 +117,51 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
 
                 {/* Basic Information */}
                 <div className="border-t pt-4">
-                    <h3 className="font-semibold text-sm mb-2">Basic Information</h3>
-                    <div className="space-y-1 text-sm">
-                        <div className="flex justify-between">
-                            <span className="text-gray-600">Current Connections:</span>
-                            <span className="font-semibold">{connectionCount}</span>
+                    <h3 className="font-bold text-xs uppercase tracking-wider text-gray-400 mb-2">Details</h3>
+                    <div className="space-y-1.5 text-xs">
+                        <div className="flex justify-between gap-2">
+                            <span className="text-gray-500">Connections:</span>
+                            <span className="font-mono font-bold">{connectionCount} / {component.maxConnections}</span>
                         </div>
-                        <div className="flex justify-between">
-                            <span className="text-gray-600">Min Connections:</span>
-                            <span className="font-semibold">{component.minConnections}</span>
+                        <div className="flex justify-between gap-2">
+                            <span className="text-gray-500">Min Required:</span>
+                            <span className="font-mono">{component.minConnections}</span>
                         </div>
-                        <div className="flex justify-between">
-                            <span className="text-gray-600">Max Connections:</span>
-                            <span className="font-semibold">{component.maxConnections}</span>
-                        </div>
-                        <div className="flex justify-between">
-                            <span className="text-gray-600">Active Element:</span>
-                            <span className="font-semibold">{component.activeElement ? 'Yes' : 'No'}</span>
+                        <div className="flex justify-between gap-2">
+                            <span className="text-gray-500">Type:</span>
+                            <span className="font-medium italic truncate">{component.activeElement ? 'Active' : 'Passive'}</span>
                         </div>
                     </div>
                 </div>
 
-                {/* Warnings */}
+                {/* Warnings & Errors - Enhanced for small screens */}
                 <div className="border-t pt-4">
-                    <h3 className="font-semibold text-sm mb-2 text-yellow-700">⚠️ Warnings</h3>
-                    <div className="space-y-1">
+                    <h3 className="font-bold text-xs uppercase tracking-wider text-yellow-600 mb-2 flex items-center gap-1">
+                        <span>⚠️</span> Warnings
+                    </h3>
+                    <div className="space-y-2">
                         {connectionCount < component.minConnections && (
-                            <div className="bg-yellow-50 border border-yellow-200 rounded p-2 text-xs text-yellow-800">
-                                Insufficient connections: {connectionCount}/{component.minConnections} minimum
+                            <div className="bg-yellow-50 border border-yellow-200 rounded p-2 text-[10px] leading-tight text-yellow-800 break-words">
+                                <strong>Insufficient:</strong> {connectionCount}/{component.minConnections} required
                             </div>
                         )}
                         {connectionCount > component.maxConnections && (
-                            <div className="bg-yellow-50 border border-yellow-200 rounded p-2 text-xs text-yellow-800">
-                                Too many connections: {connectionCount}/{component.maxConnections} maximum
+                            <div className="bg-yellow-50 border border-yellow-200 rounded p-2 text-[10px] leading-tight text-yellow-800 break-words">
+                                <strong>Limit exceeded:</strong> Max {component.maxConnections} allowed
                             </div>
                         )}
                         {connectionCount >= component.minConnections && connectionCount <= component.maxConnections && (
-                            <div className="text-xs text-gray-500 italic">No warnings</div>
+                            <div className="text-[10px] text-gray-400 italic px-1">No warnings</div>
                         )}
                     </div>
                 </div>
 
-                {/* Errors */}
-                <div className="border-t pt-4">
-                    <h3 className="font-semibold text-sm mb-2 text-red-700">❌ Errors</h3>
-                    <div className="text-xs text-gray-500 italic">
-                        No errors detected
-                    </div>
-                    <div className="text-xs text-gray-400 mt-2">
-                        (Error detection will be expanded)
+                <div className="border-t pt-4 pb-2">
+                    <h3 className="font-bold text-xs uppercase tracking-wider text-red-600 mb-2 flex items-center gap-1">
+                        <span>❌</span> Errors
+                    </h3>
+                    <div className="text-[10px] text-gray-400 italic px-1 break-words">
+                        No errors detected. Logic expansion in progress.
                     </div>
                 </div>
             </div>
