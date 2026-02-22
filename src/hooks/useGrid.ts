@@ -136,6 +136,7 @@ export const useGrid = (initialRows: number = 8, initialCols: number = 8) => {
         grid,
         setGrid,
         gridSize,
+        setGridSize,
         clearGrid,
         resetGrid,
         placeComponent,

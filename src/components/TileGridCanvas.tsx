@@ -121,9 +121,16 @@ const TileGridCanvas = () => {
     const handleOpen = async (filePath: string) => {
         try {
             const result = await fileOps.loadFile(filePath);
+
+            // 1. Update the grid dimensions
+            gridHook.setGridSize({ rows: result.height, cols: result.width });
+
+            // 2. Set the actual data from the file
             gridHook.setGrid(result.grid);
-            gridHook.resetGrid(result.height, result.width);
+
+            // 3. Clear UI selections
             setSelectedComponent(undefined as any);
+            setSelectedTile(null);
         } catch (error) {
             console.error('Error opening file:', error);
             alert('Failed to open file: ' + error);
@@ -356,7 +363,7 @@ const TileGridCanvas = () => {
             {showOpenFileDialog && (
                 <OpenFileDialog
                     onClose={() => setShowOpenFileDialog(false)}
-                    onOpen={handleOpen}
+                    onOpen={(fileName, width, height, filePath) => handleOpen(filePath)}
                 />
             )}
         </div>
