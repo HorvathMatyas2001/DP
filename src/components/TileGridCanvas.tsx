@@ -143,28 +143,29 @@ const TileGridCanvas = () => {
         await fileOps.saveFile(gridHook.grid);
     };
 
-    const handleSaveAs = async (fileName: string, fullPath: string) => {
-        fileOps.setCurrentFileName(fileName);
-        fileOps.setCurrentFilePath(fullPath);
-        await fileOps.saveFile(gridHook.grid, fullPath);
+    const handleSaveAs = async (filePath: string) => {
+        // 1. Tell the file service to save the current grid to this new path
+        const success = await fileOps.saveFile(gridHook.grid, filePath);
+
+        if (success) {
+            setShowSaveAsDialog(false);
+        }
     };
 
     const handleOpen = async (filePath: string) => {
         try {
+            // 1. Use the service via the hook to load the data
             const result = await fileOps.loadFile(filePath);
 
-            // 1. Update the grid dimensions
+            // 2. Update the grid state with the loaded data
+            gridHook.setGrid(result.grid);
             gridHook.setGridSize({ rows: result.height, cols: result.width });
 
-            // 2. Set the actual data from the file
-            gridHook.setGrid(result.grid);
-
-            // 3. Clear UI selections
-            setSelectedComponent(undefined as any);
-            setSelectedTile(null);
+            // 3. Close the dialog
+            setShowOpenFileDialog(false);
         } catch (error) {
-            console.error('Error opening file:', error);
-            alert('Failed to open file: ' + error);
+            console.error("Failed to load file:", error);
+            alert("Could not load the file. Check the console for details.");
         }
     };
 
@@ -373,10 +374,16 @@ const TileGridCanvas = () => {
                 <SaveAsDialog
                     initialFileName={fileOps.currentFileName || 'untitled'}
                     onClose={() => setShowSaveAsDialog(false)}
-                    onSaveAs={handleSaveAs}
+                    onSaveAs={(path) => handleSaveAs(path)} // Receives the path from the dialog
                 />
             )}
-            {showOpenFileDialog && <OpenFileDialog onClose={() => setShowOpenFileDialog(false)} onOpen={(filePath) => handleOpen(filePath)} />}
+            {showOpenFileDialog && (
+                <OpenFileDialog
+                    onClose={() => setShowOpenFileDialog(false)}
+                    // Pass the path from the dialog to handleOpen
+                    onOpen={(path) => handleOpen(path)}
+                />
+            )}
         </div>
     );
 };
