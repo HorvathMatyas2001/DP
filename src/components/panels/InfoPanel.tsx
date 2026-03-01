@@ -1,10 +1,13 @@
 import React from 'react';
-import { Tile, TilePosition} from '../../types';
+import {Grid, Tile, TilePosition} from '../../types';
 import { getConnectionCount } from '../../utils/connectionHelpers';
+import { getTileErrors } from '../../utils/validationHelpers';
+
 
 interface InfoPanelProps {
     selectedTile: TilePosition | null;
     tile: Tile | null;
+    grid: Grid;
     onVacuumClick: (e: React.MouseEvent) => void;
     onControlClick: (e: React.MouseEvent) => void;
     className?: string
@@ -13,6 +16,7 @@ interface InfoPanelProps {
 const InfoPanel: React.FC<InfoPanelProps> = ({
                                                  selectedTile,
                                                  tile,
+                                                 grid,
                                                  onVacuumClick,
                                                  onControlClick,
                                                  className
@@ -30,6 +34,9 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
 
     const component = tile.component;
     const connectionCount = getConnectionCount(tile);
+    //const status = getTileStatus(tile, selectedTile.row, selectedTile.col, grid);
+    const errors = getTileErrors(selectedTile.row, selectedTile.col, grid);
+
 
     return (
         <div className={`bg-white rounded-lg shadow-lg flex flex-col border border-gray-200 overflow-hidden ${className || 'w-80'}`}>
@@ -160,8 +167,18 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
                     <h3 className="font-bold text-xs uppercase tracking-wider text-red-600 mb-2 flex items-center gap-1">
                         <span>❌</span> Errors
                     </h3>
-                    <div className="text-[10px] text-gray-400 italic px-1 break-words">
-                        No errors detected. Logic expansion in progress.
+                    <div className="space-y-1">
+                        {errors.length > 0 ? (
+                            errors.map((error, index) => (
+                                <div key={index} className="bg-red-50 border border-red-200 rounded p-2 text-xs text-red-800">
+                                    {error}
+                                </div>
+                            ))
+                        ) : (
+                            <div className="text-xs text-gray-500 italic">
+                                No errors detected
+                            </div>
+                        )}
                     </div>
                 </div>
             </div>

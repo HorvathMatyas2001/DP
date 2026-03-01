@@ -115,20 +115,7 @@ const TileGridCanvas = () => {
 
     const handleControlClick = (row: number, col: number, e: React.MouseEvent) => {
         e.stopPropagation();
-        const tile = gridHook.grid[row][col];
-        if (!tile.component) return;
-
-        const componentId = tile.component.id;
-
-        if (['pumping-stand', 'hv-pump', 'fore-vacuum'].includes(componentId)) {
-            gridHook.updateTileState(row, col, {
-                control: tile.state.control === 'on' ? 'off' : 'on'
-            });
-        } else if (['valve', 'venting-valve'].includes(componentId)) {
-            gridHook.updateTileState(row, col, {
-                control: tile.state.control === 'open' ? 'closed' : 'open'
-            });
-        }
+        gridHook.toggleControl(row, col);
     };
 
     // File operations
@@ -291,7 +278,7 @@ const TileGridCanvas = () => {
                                             {/* Status */}
                                             {tile.component && (
                                                 <TileStatusIndicator
-                                                    status={getTileStatus(tile)}
+                                                    status={getTileStatus(tile, rowIndex, colIndex, gridHook.grid)}
                                                     tileSize={baseScale}
                                                 />
                                             )}
@@ -362,6 +349,7 @@ const TileGridCanvas = () => {
                         className="h-full"
                         selectedTile={selectedTile}
                         tile={selectedTile ? gridHook.grid[selectedTile.row]?.[selectedTile.col] : null}
+                        grid={gridHook.grid}
                         onVacuumClick={(e) => selectedTile && handleVacuumClick(selectedTile.row, selectedTile.col, e)}
                         onControlClick={(e) => selectedTile && handleControlClick(selectedTile.row, selectedTile.col, e)}
                     />

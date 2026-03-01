@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Grid, GridSize, Tile, Component, TilePosition } from '../types';
 import { createEmptyGrid, createEmptyTile } from '../utils/gridHelpers';
 import { disconnectTile as disconnectTileHelper, connectTiles as connectTilesHelper } from '../utils/connectionHelpers';
+import { activatePump, deactivatePump, openVentingValve, closeVentingValve } from '../services/simulationService';
 
 export const useGrid = (initialRows: number = 8, initialCols: number = 8) => {
     const [gridSize, setGridSize] = useState<GridSize>({ rows: initialRows, cols: initialCols });
@@ -132,6 +133,63 @@ export const useGrid = (initialRows: number = 8, initialCols: number = 8) => {
         return true;
     };
 
+    const toggleControl = (row: number, col: number): boolean => {
+        const tile = grid[row][col];
+        if (!tile.component) return false;
+
+        const componentId = tile.component.id;
+
+        // Handle pumps
+        if (['pumping-stand', 'hv-pump', 'fore-vacuum'].includes(componentId)) {
+            if (tile.state.control === 'off') {
+                // Activating pump
+                const result = activatePump(grid, row, col);
+                if (result.errors.length > 0) {
+                    // Show error to user
+                    alert(result.errors[0].message);
+                    return false;
+                }
+                setGrid(result.updatedGrid);
+                return true;
+            } else {
+                // Deactivating pump
+                const result = deactivatePump(grid, row, col);
+                setGrid(result.updatedGrid);
+                return true;
+            }
+        }
+
+        // Handle venting valve
+        if (componentId === 'venting-valve') {
+            if (tile.state.control === 'closed') {
+                // Opening venting valve
+                const result = openVentingValve(grid, row, col);
+                if (result.errors.length > 0) {
+                    // Show error to user
+                    alert(result.errors[0].message);
+                    return false;
+                }
+                setGrid(result.updatedGrid);
+                return true;
+            } else {
+                // Closing venting valve
+                const result = closeVentingValve(grid, row, col);
+                setGrid(result.updatedGrid);
+                return true;
+            }
+        }
+
+        // Handle regular valves (no simulation, just toggle)
+        if (componentId === 'valve') {
+            updateTileState(row, col, {
+                control: tile.state.control === 'open' ? 'closed' : 'open'
+            });
+            return true;
+        }
+
+        return false;
+    };
+
     return {
         grid,
         setGrid,
@@ -153,6 +211,7 @@ export const useGrid = (initialRows: number = 8, initialCols: number = 8) => {
         dragStart,
         setDragStart,
         isDragging,
-        setIsDragging
+        setIsDragging,
+        toggleControl
     };
 };
