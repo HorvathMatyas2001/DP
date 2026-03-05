@@ -11,6 +11,7 @@ import { useGrid } from '../hooks/useGrid';
 import { useFileOperations } from '../hooks/useFileOperations';
 import { Component, TilePosition } from '../types';
 import { COMPONENTS, CANVAS_CONFIG } from '../utils/constants';
+import { getTileLabel} from '../utils/componentStateHelpers';
 import { getTileStatus } from '../utils/validationHelpers';
 
 const TileGridCanvas = () => {
@@ -56,8 +57,8 @@ const TileGridCanvas = () => {
 
         // Ensure tiles don't disappear if window is tiny
         return {
-            w: Math.max(30, w),
-            h: Math.max(30, h)
+            w: Math.max(6, w),
+            h: Math.max(6, h)
         };
     };
 
@@ -69,7 +70,7 @@ const TileGridCanvas = () => {
     const baseScale = Math.min(tileW, tileH); //
     const strokeWidth = Math.max(1, Math.floor(baseScale * 0.05)); //
     const tileGap = CANVAS_CONFIG.ESTIMATED_GAP; //
-    const pipeWidth = Math.max(8, Math.floor(baseScale * 0.25)); //
+    const pipeWidth = Math.max(4, Math.floor(baseScale * 0.25)); //
     const pipeDepth = strokeWidth + (tileGap / 2) + 2; //
 
     // Mouse handlers
@@ -108,8 +109,12 @@ const TileGridCanvas = () => {
         const tile = gridHook.grid[row][col];
         if (!tile.component) return;
 
+        const stateCycle = ['air', 'forevacuum', 'vacuum'] as const;
+        const currentIndex = stateCycle.indexOf(tile.state.vacuum);
+        const nextVacuumState = stateCycle[(currentIndex + 1) % stateCycle.length];
+
         gridHook.updateTileState(row, col, {
-            vacuum: tile.state.vacuum === 'air' ? 'vacuum' : 'air'
+            vacuum: nextVacuumState
         });
     };
 
@@ -262,8 +267,8 @@ const TileGridCanvas = () => {
                                                 <div
                                                     className="absolute top-1 left-1 bg-white border border-black px-1.5 py-0.5 rounded-full z-30 pointer-events-none shadow-sm"
                                                     style={{
-                                                        fontSize: `${Math.max(8, Math.floor(baseScale * 0.18))}px`,
-                                                        maxWidth: '60%',
+                                                        fontSize: `${Math.max(6, Math.floor(baseScale * 0.18))}px`,
+                                                        maxWidth: '75%',
                                                         overflow: 'hidden',
                                                         textOverflow: 'ellipsis',
                                                         whiteSpace: 'nowrap',
@@ -271,7 +276,7 @@ const TileGridCanvas = () => {
                                                         lineHeight: '1'
                                                     }}
                                                 >
-                                                    {tile.component.name}
+                                                    {getTileLabel(tile.component)}
                                                 </div>
                                             )}
 

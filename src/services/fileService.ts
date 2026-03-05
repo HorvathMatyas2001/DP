@@ -1,6 +1,7 @@
 import { writeTextFile, readTextFile } from '@tauri-apps/plugin-fs';
 import { Grid } from '../types';
 import { COMPONENTS } from '../utils/constants';
+import { getDefaultControlState } from '../utils/componentStateHelpers';
 
 export interface BoardData {
     Board: {
@@ -12,11 +13,23 @@ export interface BoardData {
             RIGHT: boolean;
         };
         state: {
-            vacuum: 'vacuum' | 'air';
+            vacuum: 'vacuum' | 'forevacuum' | 'air';
             control: 'on' | 'off' | 'open' | 'closed';
         };
     }[][];
 }
+
+const normalizeControlState = (
+    componentId: string | null,
+    control: 'on' | 'off' | 'open' | 'closed' | undefined
+): 'on' | 'off' | 'open' | 'closed' => {
+    // Ensure valves use open/closed terminology
+    if (componentId && ['valve', 'venting-valve'].includes(componentId)) {
+        return control === 'open' ? 'open' : 'closed';
+    }
+    // Default to on/off for pumps/stands
+    return control === 'on' ? 'on' : 'off';
+};
 
 export const saveGridToFile = async (grid: Grid, filePath: string): Promise<void> => {
     const boardData: BoardData = {
@@ -29,7 +42,7 @@ export const saveGridToFile = async (grid: Grid, filePath: string): Promise<void
                     LEFT: tile.connections.LEFT,
                     RIGHT: tile.connections.RIGHT
                 },
-                state: tile.state
+                state: tile.state as { vacuum: 'vacuum' | 'forevacuum' | 'air'; control: 'on' | 'off' | 'open' | 'closed' }
             }))
         )
     };
@@ -57,18 +70,27 @@ export const loadGridFromFile = async (filePath: string): Promise<{
     }
 
     const grid = boardData.Board.map(row =>
-        row.map(tileData => ({
-            component: tileData.State
+        row.map(tileData => {
+            const component = tileData.State
                 ? COMPONENTS.find(c => c.id === tileData.State) || null
-                : null,
-            connections: {
-                UP: tileData.connections.UP || false,
-                DOWN: tileData.connections.DOWN || false,
-                LEFT: tileData.connections.LEFT || false,
-                RIGHT: tileData.connections.RIGHT || false
-            },
-            state: tileData.state || { vacuum: 'air', control: 'closed' }
-        }))
+                : null;
+
+            return {
+                component,
+                connections: {
+                    UP: tileData.connections.UP || false,
+                    DOWN: tileData.connections.DOWN || false,
+                    LEFT: tileData.connections.LEFT || false,
+                    RIGHT: tileData.connections.RIGHT || false
+                },
+                state: {
+                    vacuum: tileData.state?.vacuum || 'air',
+                    control: component
+                        ? normalizeControlState(component.id, tileData.state?.control)
+                        : getDefaultControlState(component)
+                }
+            };
+        })
     );
 
     return { grid, width, height };

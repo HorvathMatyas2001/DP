@@ -23,7 +23,7 @@ const TileStatusIndicator: React.FC<TileStatusIndicatorProps> = ({ status, tileS
                     }}
                     title="Warning"
                 >
-                    ⚠
+                    !
                 </div>
             )}
             {status.hasError && (

@@ -2,7 +2,7 @@ import React from 'react';
 import {Grid, Tile, TilePosition} from '../../types';
 import { getConnectionCount } from '../../utils/connectionHelpers';
 import { getTileErrors } from '../../utils/validationHelpers';
-
+import { getVacuumDisplay } from '../../utils/componentStateHelpers';
 
 interface InfoPanelProps {
     selectedTile: TilePosition | null;
@@ -60,7 +60,7 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
 
                         <div className="flex flex-wrap justify-center gap-1 mt-auto">
                             <div className="px-1.5 py-0.5 bg-white border border-black rounded text-[9px] lg:text-xs font-bold">
-                                {tile.state.vacuum === 'vacuum' ? 'VAC' : 'AIR'}
+                                {getVacuumDisplay(tile.state.vacuum).label}
                             </div>
                             {component.activeElement && (
                                 <div
@@ -94,7 +94,7 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
                         >
                             <span className="text-xs font-medium text-gray-600">Vacuum:</span>
                             <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-gray-100 text-gray-800">
-                                {tile.state.vacuum === 'vacuum' ? 'VACUUM' : 'AIR'}
+                                {getVacuumDisplay(tile.state.vacuum).label}
                             </span>
                         </button>
 

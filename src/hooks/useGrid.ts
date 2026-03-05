@@ -3,6 +3,7 @@ import { Grid, GridSize, Tile, Component, TilePosition } from '../types';
 import { createEmptyGrid, createEmptyTile } from '../utils/gridHelpers';
 import { disconnectTile as disconnectTileHelper, connectTiles as connectTilesHelper } from '../utils/connectionHelpers';
 import { activatePump, deactivatePump, openVentingValve, closeVentingValve } from '../services/simulationService';
+import { getDefaultControlState } from '../utils/componentStateHelpers';
 
 export const useGrid = (initialRows: number = 8, initialCols: number = 8) => {
     const [gridSize, setGridSize] = useState<GridSize>({ rows: initialRows, cols: initialCols });
@@ -29,7 +30,7 @@ export const useGrid = (initialRows: number = 8, initialCols: number = 8) => {
 
         disconnectTileHelper(row, col, newGrid, gridSize);
         newGrid[row][col].component = component;
-        newGrid[row][col].state = { vacuum: 'air', control: component ? 'off' : 'closed' };
+        newGrid[row][col].state = { vacuum: 'air', control: getDefaultControlState(component) };
         setGrid(newGrid);
         return true;
     };

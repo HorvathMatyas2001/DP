@@ -140,8 +140,10 @@ export const activatePump = (
     newGrid[row][col].state.control = 'on';
 
     // Set all connected components to vacuum
+    const vacuumLevel = tile.component?.id === 'fore-vacuum' ? 'forevacuum' : 'vacuum';
+
     for (const { row: r, col: c } of connectedTiles) {
-        newGrid[r][c].state.vacuum = 'vacuum';
+        newGrid[r][c].state.vacuum = vacuumLevel;
     }
 
     return { updatedGrid: newGrid, errors };
