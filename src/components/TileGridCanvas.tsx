@@ -104,20 +104,6 @@ const TileGridCanvas = () => {
     };
 
     // Control handlers
-    const handleVacuumClick = (row: number, col: number, e: React.MouseEvent) => {
-        e.stopPropagation();
-        const tile = gridHook.grid[row][col];
-        if (!tile.component) return;
-
-        const stateCycle = ['air', 'forevacuum', 'vacuum'] as const;
-        const currentIndex = stateCycle.indexOf(tile.state.vacuum);
-        const nextVacuumState = stateCycle[(currentIndex + 1) % stateCycle.length];
-
-        gridHook.updateTileState(row, col, {
-            vacuum: nextVacuumState
-        });
-    };
-
     const handleControlClick = (row: number, col: number, e: React.MouseEvent) => {
         e.stopPropagation();
         gridHook.toggleControl(row, col);
@@ -276,7 +262,7 @@ const TileGridCanvas = () => {
                                                         lineHeight: '1'
                                                     }}
                                                 >
-                                                    {getTileLabel(tile.component)}
+                                                    {getTileLabel(tile.component, tileW < 120)}
                                                 </div>
                                             )}
 
@@ -291,22 +277,30 @@ const TileGridCanvas = () => {
                                             {/* Controls */}
                                             {tile.component && (
                                                 <div
-                                                    className="w-full flex items-center justify-center gap-1 z-30"
+                                                    className="w-full flex items-end justify-between gap-1 z-30 mt-auto"
                                                     style={{
                                                         fontSize: `${Math.max(6, Math.floor(baseScale * 0.12))}px`,
                                                         marginTop: 'auto'
                                                     }}
                                                 >
-                                                    <button
-                                                        onClick={(e) => handleVacuumClick(rowIndex, colIndex, e)}
-                                                        className="px-1 py-0.5 rounded font-bold border border-black"
+                                                    <div
+                                                        className="px-1.5 py-0.5 rounded font-bold border border-black text-center flex-1"
                                                         style={{
                                                             fontSize: `${Math.max(6, Math.floor(baseScale * 0.1))}px`,
-                                                            backgroundColor: tile.state.vacuum === 'vacuum' ? '#a78bfa' : '#e0e7ff'
+                                                            backgroundColor: tile.state.vacuum === 'vacuum'
+                                                                ? '#4b5563'
+                                                                : tile.state.vacuum === 'forevacuum'
+                                                                    ? '#bfdbfe'
+                                                                    : '#d1d5db',
+                                                            color: tile.state.vacuum === 'vacuum' ? '#f9fafb' : '#111827'
                                                         }}
                                                     >
-                                                        {tile.state.vacuum === 'vacuum' ? 'VAC' : 'AIR'}
-                                                    </button>
+                                                        {tile.state.vacuum === 'vacuum'
+                                                        ? 'VACUUM'
+                                                        : tile.state.vacuum === 'forevacuum'
+                                                            ? 'FOREVACUUM'
+                                                            : 'AIR'}
+                                                    </div>
 
                                                     {(['pumping-stand','hv-pump','fore-vacuum','valve','venting-valve'].includes(tile.component.id)) && (
                                                         <button
@@ -355,7 +349,6 @@ const TileGridCanvas = () => {
                         selectedTile={selectedTile}
                         tile={selectedTile ? gridHook.grid[selectedTile.row]?.[selectedTile.col] : null}
                         grid={gridHook.grid}
-                        onVacuumClick={(e) => selectedTile && handleVacuumClick(selectedTile.row, selectedTile.col, e)}
                         onControlClick={(e) => selectedTile && handleControlClick(selectedTile.row, selectedTile.col, e)}
                     />
                 </div>
