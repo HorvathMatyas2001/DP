@@ -64,6 +64,13 @@ const TileGridCanvas = () => {
 
     const { w: tileW, h: tileH } = calculateDynamicTileSize();
 
+    const showWarningIndicator = tileW >= 55 && tileH >= 54;
+    const showLabel = tileW >= 30;
+    const showVacuumBadge = tileW >= 18 && tileH >= 40;
+    const showVacuumText = tileW >= 62 && tileH >= 46;
+    const showControlBadge = tileW >= 108 && tileH >= 46;
+    const showControlText = tileW >= 108 && tileH >= 46;
+
     // Visual scaling
     // We use Math.min(tileW, tileH) as a base for scaling strokes and fonts
     const strokeColor = '#1a1a1a'; // Define this explicitly
@@ -249,7 +256,7 @@ const TileGridCanvas = () => {
                                             }}
                                         >
                                             {/* Label */}
-                                            {tile.component && (
+                                            {tile.component && showLabel && (
                                                 <div
                                                     className="absolute top-1 left-1 bg-white border border-black px-1.5 py-0.5 rounded-full z-30 pointer-events-none shadow-sm"
                                                     style={{
@@ -271,6 +278,7 @@ const TileGridCanvas = () => {
                                                 <TileStatusIndicator
                                                     status={getTileStatus(tile, rowIndex, colIndex, gridHook.grid)}
                                                     tileSize={baseScale}
+                                                    hideWarning={!showWarningIndicator}
                                                 />
                                             )}
 
@@ -283,41 +291,55 @@ const TileGridCanvas = () => {
                                                         marginTop: 'auto'
                                                     }}
                                                 >
-                                                    <div
-                                                        className="px-1.5 py-0.5 rounded font-bold border border-black text-center flex-1"
-                                                        style={{
-                                                            fontSize: `${Math.max(6, Math.floor(baseScale * 0.1))}px`,
-                                                            backgroundColor: tile.state.vacuum === 'vacuum'
-                                                                ? '#4b5563'
-                                                                : tile.state.vacuum === 'forevacuum'
-                                                                    ? '#bfdbfe'
-                                                                    : '#d1d5db',
-                                                            color: tile.state.vacuum === 'vacuum' ? '#f9fafb' : '#111827'
-                                                        }}
-                                                    >
-                                                        {tile.state.vacuum === 'vacuum'
-                                                        ? 'VACUUM'
-                                                        : tile.state.vacuum === 'forevacuum'
-                                                            ? 'FOREVACUUM'
-                                                            : 'AIR'}
-                                                    </div>
-
-                                                    {(['pumping-stand','hv-pump','fore-vacuum','valve','venting-valve'].includes(tile.component.id)) && (
-                                                        <button
-                                                            onClick={(e) => handleControlClick(rowIndex, colIndex, e)}
-                                                            className="px-1 py-0.5 rounded font-bold border border-black text-white"
+                                                    {showVacuumBadge && (
+                                                        <div
+                                                            className="px-1.5 py-0.5 rounded font-bold border border-black text-center flex-1"
                                                             style={{
                                                                 fontSize: `${Math.max(6, Math.floor(baseScale * 0.1))}px`,
+                                                                minHeight: `${Math.max(14, Math.floor(baseScale * 0.50))}px`,
+                                                                display: 'flex',
+                                                                alignItems: 'center',
+                                                                justifyContent: 'center',
+                                                                backgroundColor: tile.state.vacuum === 'vacuum'
+                                                                    ? '#4b5563'
+                                                                    : tile.state.vacuum === 'forevacuum'
+                                                                        ? '#bfdbfe'
+                                                                        : '#d1d5db',
+                                                                color: tile.state.vacuum === 'vacuum' ? '#f9fafb' : '#111827'
+                                                            }}
+                                                        >
+                                                            {showVacuumText
+                                                                ? (tile.state.vacuum === 'vacuum'
+                                                                    ? 'VACUUM'
+                                                                : tile.state.vacuum === 'forevacuum'
+                                                                        ? 'FOREVACUUM'
+                                                                        : 'AIR')
+                                                                : ''}
+                                                        </div>
+                                                    )}
+
+                                                    {showControlBadge && (['pumping-stand','hv-pump','fore-vacuum','valve','venting-valve'].includes(tile.component.id)) && (
+                                                        <button
+                                                            onClick={(e) => handleControlClick(rowIndex, colIndex, e)}
+                                                            className="rounded font-bold border border-black text-white flex items-center justify-center"
+                                                            style={{
+                                                                fontSize: `${Math.max(6, Math.floor(baseScale * 0.1))}px`,
+                                                                minHeight: `${Math.max(14, Math.floor(baseScale * 0.50))}px`,
+                                                                minWidth: `${Math.max(14, Math.floor(baseScale * 0.50))}px`,
+                                                                padding: showControlText ? '2px 6px' : '2px',
+                                                                lineHeight: 1,
                                                                 backgroundColor:
                                                                     (tile.state.control === 'on' || tile.state.control === 'open')
                                                                         ? '#22c55e'
                                                                         : '#ef4444'
                                                             }}
                                                         >
-                                                            {tile.state.control === 'on' ? 'ON'
-                                                                : tile.state.control === 'off' ? 'OFF'
-                                                                    : tile.state.control === 'open' ? 'OPEN'
-                                                                        : 'CLOSED'}
+                                                            {showControlText
+                                                                ? (tile.state.control === 'on' ? 'ON'
+                                                                    : tile.state.control === 'off' ? 'OFF'
+                                                                        : tile.state.control === 'open' ? 'OPEN'
+                                                                            : 'CLOSED')
+                                                                : ''}
                                                         </button>
                                                     )}
                                                 </div>

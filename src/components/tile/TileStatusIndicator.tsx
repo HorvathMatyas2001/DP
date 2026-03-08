@@ -4,16 +4,19 @@ import { TileStatus } from '../../types';
 interface TileStatusIndicatorProps {
     status: TileStatus;
     tileSize: number;
+    hideWarning?: boolean;
 }
 
-const TileStatusIndicator: React.FC<TileStatusIndicatorProps> = ({ status, tileSize }) => {
-    if (!status.hasWarning && !status.hasError) {
+const TileStatusIndicator: React.FC<TileStatusIndicatorProps> = ({ status, tileSize, hideWarning = false }) => {
+    const shouldShowWarning = status.hasWarning && !hideWarning;
+
+    if (!shouldShowWarning && !status.hasError) {
         return null;
     }
 
     return (
         <div className="absolute top-1 right-1 flex gap-1 z-30 pointer-events-none">
-            {status.hasWarning && (
+            {shouldShowWarning && (
                 <div
                     className="bg-yellow-400 border-2 border-yellow-600 rounded-full flex items-center justify-center font-bold shadow-sm"
                     style={{
