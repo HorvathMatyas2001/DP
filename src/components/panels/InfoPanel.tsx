@@ -8,7 +8,6 @@ interface InfoPanelProps {
     selectedTile: TilePosition | null;
     tile: Tile | null;
     grid: Grid;
-    onVacuumClick: (e: React.MouseEvent) => void;
     onControlClick: (e: React.MouseEvent) => void;
     className?: string
 }
@@ -17,7 +16,6 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
                                                  selectedTile,
                                                  tile,
                                                  grid,
-                                                 onVacuumClick,
                                                  onControlClick,
                                                  className
                                              }) => {
@@ -88,15 +86,12 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
                 <div className="border-t pt-4">
                     <h3 className="font-bold text-xs uppercase tracking-wider text-gray-400 mb-3">Actions</h3>
                     <div className="space-y-2">
-                        <button
-                            onClick={onVacuumClick}
-                            className="w-full px-3 py-2 rounded-lg border border-gray-200 hover:bg-blue-50 hover:border-blue-300 transition-all flex flex-wrap justify-between items-center gap-2"
-                        >
+                        <div className="w-full px-3 py-2 rounded-lg border border-gray-200 bg-gray-50 flex flex-wrap justify-between items-center gap-2">
                             <span className="text-xs font-medium text-gray-600">Vacuum:</span>
                             <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-gray-100 text-gray-800">
                                 {getVacuumDisplay(tile.state.vacuum).label}
                             </span>
-                        </button>
+                        </div>
 
                         {component.activeElement && (
                             <button

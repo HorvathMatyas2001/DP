@@ -139,7 +139,7 @@ export const activatePump = (
     // Turn on the pump
     newGrid[row][col].state.control = 'on';
 
-    // Set all connected components to vacuum
+    // Set all connected components to the pump's vacuum level
     const vacuumLevel = tile.component?.id === 'fore-vacuum' ? 'forevacuum' : 'vacuum';
 
     for (const { row: r, col: c } of connectedTiles) {

@@ -27,6 +27,12 @@ export const getDefaultControlState = (component: Component | null): ComponentSt
     return CLOSED_BY_DEFAULT.has(component.id) ? 'closed' : 'off';
 };
 
-export const getTileLabel = (component: Component): string => TILE_LABELS[component.id] ?? component.name;
+export const getTileLabel = (component: Component, useShortLabel = true): string => {
+    if (!useShortLabel) {
+        return component.name;
+    }
+
+    return TILE_LABELS[component.id] ?? component.name;
+};
 
 export const getVacuumDisplay = (vacuumState: ComponentState['vacuum']) => VACUUM_STYLE[vacuumState];
