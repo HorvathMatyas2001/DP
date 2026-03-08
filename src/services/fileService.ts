@@ -13,7 +13,7 @@ export interface BoardData {
             RIGHT: boolean;
         };
         state: {
-            vacuum: 'vacuum' | 'forevacuum' | 'air';
+            vacuum: 'vacuum' | 'forevacuum' | 'air' | 'unknown';
             control: 'on' | 'off' | 'open' | 'closed';
         };
     }[][];
@@ -42,7 +42,7 @@ export const saveGridToFile = async (grid: Grid, filePath: string): Promise<void
                     LEFT: tile.connections.LEFT,
                     RIGHT: tile.connections.RIGHT
                 },
-                state: tile.state as { vacuum: 'vacuum' | 'forevacuum' | 'air'; control: 'on' | 'off' | 'open' | 'closed' }
+                state: tile.state as { vacuum: 'vacuum' | 'forevacuum' | 'air' | 'unknown'; control: 'on' | 'off' | 'open' | 'closed' }
             }))
         )
     };

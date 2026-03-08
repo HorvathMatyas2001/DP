@@ -9,6 +9,6 @@ export interface Component {
 }
 
 export interface ComponentState {
-    vacuum: 'vacuum' | 'forevacuum' | 'air';
+    vacuum: 'vacuum' | 'forevacuum' | 'air' | 'unknown';
     control: 'on' | 'off' | 'open' | 'closed';
 }

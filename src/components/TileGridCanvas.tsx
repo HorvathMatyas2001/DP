@@ -11,7 +11,7 @@ import { useGrid } from '../hooks/useGrid';
 import { useFileOperations } from '../hooks/useFileOperations';
 import { Component, TilePosition } from '../types';
 import { COMPONENTS, CANVAS_CONFIG } from '../utils/constants';
-import { getTileLabel} from '../utils/componentStateHelpers';
+import { getTileLabel, getVacuumDisplay } from '../utils/componentStateHelpers';
 import { getTileStatus } from '../utils/validationHelpers';
 
 const TileGridCanvas = () => {
@@ -300,21 +300,12 @@ const TileGridCanvas = () => {
                                                                 display: 'flex',
                                                                 alignItems: 'center',
                                                                 justifyContent: 'center',
-                                                                backgroundColor: tile.state.vacuum === 'vacuum'
-                                                                    ? '#4b5563'
-                                                                    : tile.state.vacuum === 'forevacuum'
-                                                                        ? '#bfdbfe'
-                                                                        : '#d1d5db',
-                                                                color: tile.state.vacuum === 'vacuum' ? '#f9fafb' : '#111827'
+                                                                backgroundColor: getVacuumDisplay(tile.state.vacuum).color,
+                                                                color: getVacuumDisplay(tile.state.vacuum).textColor
+
                                                             }}
                                                         >
-                                                            {showVacuumText
-                                                                ? (tile.state.vacuum === 'vacuum'
-                                                                    ? 'VACUUM'
-                                                                : tile.state.vacuum === 'forevacuum'
-                                                                        ? 'FOREVACUUM'
-                                                                        : 'AIR')
-                                                                : ''}
+                                                            {showVacuumText ? getVacuumDisplay(tile.state.vacuum).label : ''}
                                                         </div>
                                                     )}
 

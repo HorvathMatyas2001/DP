@@ -1,4 +1,4 @@
-import { Grid,} from '../types';
+import { Grid} from '../types';
 
 export interface SimulationError {
     row: number;
@@ -10,6 +10,9 @@ export interface SimulationResult {
     updatedGrid: Grid;
     errors: SimulationError[];
 }
+
+const PUMP_COMPONENT_IDS = ['pumping-stand', 'hv-pump', 'fore-vacuum'];
+const PUMP_DAMAGE_MESSAGE = 'Pump may be damaged while running with opened venting valve';
 
 /**
  * Get all connected tiles starting from a specific position
@@ -62,48 +65,37 @@ const getConnectedTiles = (
     return connected;
 };
 
-/**
- * Check if there's an open venting valve in the connected system
- */
+
 const hasOpenVentingValve = (
     grid: Grid,
     connectedTiles: { row: number; col: number }[]
-): { found: boolean; position?: { row: number; col: number } } => {
-    for (const { row, col } of connectedTiles) {
-        const tile = grid[row][col];
-        if (tile.component?.id === 'venting-valve' && tile.state.control === 'open') {
-            return { found: true, position: { row, col } };
-        }
-    }
-    return { found: false };
-};
+): boolean => connectedTiles.some(({ row, col }) => {
+    const tile = grid[row][col];
+    return tile.component?.id === 'venting-valve' && tile.state.control === 'open';
+});
 
-/**
- * Check if there's an active pump in the connected system
- */
 const hasActivePump = (
     grid: Grid,
     connectedTiles: { row: number; col: number }[]
-): { found: boolean; position?: { row: number; col: number } } => {
-    for (const { row, col } of connectedTiles) {
-        const tile = grid[row][col];
-        if (['pumping-stand', 'hv-pump', 'fore-vacuum'].includes(tile.component?.id || '') &&
-            tile.state.control === 'on') {
-            return { found: true, position: { row, col } };
-        }
-    }
-    return { found: false };
+): boolean => connectedTiles.some(({ row, col }) => {
+    const tile = grid[row][col];
+    return PUMP_COMPONENT_IDS.includes(tile.component?.id || '') && tile.state.control === 'on';
+});
+
+const setConnectedVacuumUnknown = (
+    grid: Grid,
+    connectedTiles: { row: number; col: number }[]
+) => {
+    connectedTiles.forEach(({ row, col }) => {
+        grid[row][col].state.vacuum = 'unknown';
+    });
 };
 
-/**
- * Activate a pump - changes all connected components to vacuum
- */
 export const activatePump = (
     grid: Grid,
     row: number,
     col: number
 ): SimulationResult => {
-    const errors: SimulationError[] = [];
     const newGrid = grid.map(r => r.map(t => ({
         ...t,
         connections: { ...t.connections },
@@ -112,46 +104,27 @@ export const activatePump = (
 
     const tile = newGrid[row][col];
 
-    // Validate it's a pump
-    if (!['pumping-stand', 'hv-pump', 'fore-vacuum'].includes(tile.component?.id || '')) {
-        return { updatedGrid: grid, errors };
+    if (!PUMP_COMPONENT_IDS.includes(tile.component?.id || '')) {
+        return {updatedGrid: grid, errors: []};
     }
 
-    // Get all connected tiles
     const connectedTiles = getConnectedTiles(newGrid, row, col);
 
-    // Check for open venting valve BEFORE activating
-    const ventingValveCheck = hasOpenVentingValve(newGrid, connectedTiles);
-    if (ventingValveCheck.found && ventingValveCheck.position) {
-        errors.push({
-            row: ventingValveCheck.position.row,
-            col: ventingValveCheck.position.col,
-            message: 'Cannot activate pump: Open venting valve detected in connected system'
-        });
-        errors.push({
-            row,
-            col,
-            message: 'Cannot activate: Open venting valve in system'
-        });
-        return { updatedGrid: grid, errors };
-    }
-
-    // Turn on the pump
     newGrid[row][col].state.control = 'on';
 
-    // Set all connected components to vacuum
-    const vacuumLevel = tile.component?.id === 'fore-vacuum' ? 'forevacuum' : 'vacuum';
-
-    for (const { row: r, col: c } of connectedTiles) {
-        newGrid[r][c].state.vacuum = vacuumLevel;
+    if (hasOpenVentingValve(newGrid, connectedTiles)) {
+        setConnectedVacuumUnknown(newGrid, connectedTiles);
+        return { updatedGrid: newGrid, errors: [] };
     }
 
-    return { updatedGrid: newGrid, errors };
+    const vacuumLevel = tile.component?.id === 'fore-vacuum' ? 'forevacuum' : 'vacuum';
+    connectedTiles.forEach(({ row: r, col: c }) => {
+        newGrid[r][c].state.vacuum = vacuumLevel;
+    });
+
+    return { updatedGrid: newGrid, errors: [] };
 };
 
-/**
- * Deactivate a pump
- */
 export const deactivatePump = (
     grid: Grid,
     row: number,
@@ -163,24 +136,16 @@ export const deactivatePump = (
         state: { ...t.state }
     })));
 
-    // Turn off the pump
     newGrid[row][col].state.control = 'off';
-
-    // Note: We don't automatically change vacuum state when deactivating
-    // The system stays in vacuum until venting valve is opened
 
     return { updatedGrid: newGrid, errors: [] };
 };
 
-/**
- * Open a venting valve - changes all connected components to air
- */
 export const openVentingValve = (
     grid: Grid,
     row: number,
     col: number
 ): SimulationResult => {
-    const errors: SimulationError[] = [];
     const newGrid = grid.map(r => r.map(t => ({
         ...t,
         connections: { ...t.connections },
@@ -189,44 +154,26 @@ export const openVentingValve = (
 
     const tile = newGrid[row][col];
 
-    // Validate it's a venting valve
     if (tile.component?.id !== 'venting-valve') {
-        return { updatedGrid: grid, errors };
+        return { updatedGrid: grid, errors: [] };
     }
 
-    // Get all connected tiles
     const connectedTiles = getConnectedTiles(newGrid, row, col);
 
-    // Check for active pump BEFORE opening
-    const pumpCheck = hasActivePump(newGrid, connectedTiles);
-    if (pumpCheck.found && pumpCheck.position) {
-        errors.push({
-            row: pumpCheck.position.row,
-            col: pumpCheck.position.col,
-            message: 'Cannot open venting valve: Active pump detected in connected system'
-        });
-        errors.push({
-            row,
-            col,
-            message: 'Cannot open: Active pump in system'
-        });
-        return { updatedGrid: grid, errors };
-    }
-
-    // Open the venting valve
     newGrid[row][col].state.control = 'open';
 
-    // Set all connected components to air
-    for (const { row: r, col: c } of connectedTiles) {
-        newGrid[r][c].state.vacuum = 'air';
+    if (hasActivePump(newGrid, connectedTiles)) {
+        setConnectedVacuumUnknown(newGrid, connectedTiles);
+        return { updatedGrid: newGrid, errors: [] };
     }
 
-    return { updatedGrid: newGrid, errors };
+    connectedTiles.forEach(({ row: r, col: c }) => {
+        newGrid[r][c].state.vacuum = 'air';
+    });
+
+    return { updatedGrid: newGrid, errors: [] };
 };
 
-/**
- * Close a venting valve
- */
 export const closeVentingValve = (
     grid: Grid,
     row: number,
@@ -238,49 +185,32 @@ export const closeVentingValve = (
         state: { ...t.state }
     })));
 
-    // Close the venting valve
     newGrid[row][col].state.control = 'closed';
 
     return { updatedGrid: newGrid, errors: [] };
 };
 
-/**
- * Get all current errors in the grid
- */
 export const validateGrid = (grid: Grid): SimulationError[] => {
     const errors: SimulationError[] = [];
+    const visitedSystems = new Set<string>();
 
     grid.forEach((row, rowIndex) => {
         row.forEach((tile, colIndex) => {
             if (!tile.component) return;
 
-            // Check for active pumps with open venting valves
-            if (['pumping-stand', 'hv-pump', 'fore-vacuum'].includes(tile.component.id) &&
-                tile.state.control === 'on') {
-                const connectedTiles = getConnectedTiles(grid, rowIndex, colIndex);
-                const ventingCheck = hasOpenVentingValve(grid, connectedTiles);
+            const key = `${rowIndex},${colIndex}`;
+            if (visitedSystems.has(key)) return;
 
-                if (ventingCheck.found) {
-                    errors.push({
-                        row: rowIndex,
-                        col: colIndex,
-                        message: 'Active pump with open venting valve in system'
-                    });
-                }
-            }
+            const connectedTiles = getConnectedTiles(grid, rowIndex, colIndex);
+            connectedTiles.forEach(({ row: r, col: c }) => visitedSystems.add(`${r},${c}`));
 
-            // Check for open venting valves with active pumps
-            if (tile.component.id === 'venting-valve' && tile.state.control === 'open') {
-                const connectedTiles = getConnectedTiles(grid, rowIndex, colIndex);
-                const pumpCheck = hasActivePump(grid, connectedTiles);
-
-                if (pumpCheck.found) {
-                    errors.push({
-                        row: rowIndex,
-                        col: colIndex,
-                        message: 'Open venting valve with active pump in system'
-                    });
-                }
+            if (hasOpenVentingValve(grid, connectedTiles) && hasActivePump(grid, connectedTiles)) {
+                connectedTiles.forEach(({ row: r, col: c }) => {
+                    const connectedTile = grid[r][c];
+                    if (PUMP_COMPONENT_IDS.includes(connectedTile.component?.id || '') && connectedTile.state.control === 'on') {
+                        errors.push({ row: r, col: c, message: PUMP_DAMAGE_MESSAGE });
+                    }
+                });
             }
         });
     });

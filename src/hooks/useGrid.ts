@@ -145,11 +145,6 @@ export const useGrid = (initialRows: number = 8, initialCols: number = 8) => {
             if (tile.state.control === 'off') {
                 // Activating pump
                 const result = activatePump(grid, row, col);
-                if (result.errors.length > 0) {
-                    // Show error to user
-                    alert(result.errors[0].message);
-                    return false;
-                }
                 setGrid(result.updatedGrid);
                 return true;
             } else {
@@ -165,11 +160,6 @@ export const useGrid = (initialRows: number = 8, initialCols: number = 8) => {
             if (tile.state.control === 'closed') {
                 // Opening venting valve
                 const result = openVentingValve(grid, row, col);
-                if (result.errors.length > 0) {
-                    // Show error to user
-                    alert(result.errors[0].message);
-                    return false;
-                }
                 setGrid(result.updatedGrid);
                 return true;
             } else {

@@ -14,9 +14,10 @@ const TILE_LABELS: Record<string, string> = {
 };
 
 const VACUUM_STYLE: Record<ComponentState['vacuum'], { label: string; color: string; textColor: string }> = {
-    air: { label: 'AIR', color: '#d1d5db', textColor: '#111827' },
-    forevacuum: { label: 'F.VAC', color: '#bfdbfe', textColor: '#1e3a8a' },
-    vacuum: { label: 'VAC', color: '#4b5563', textColor: '#f9fafb' }
+    air: { label: 'Air', color: '#d1d5db', textColor: '#111827' },
+    forevacuum: { label: 'Forevacuum', color: '#bfdbfe', textColor: '#1e3a8a' },
+    vacuum: { label: 'Vacuum', color: '#4b5563', textColor: '#f9fafb' },
+    unknown: { label: 'Unknown', color: '#f59e0b', textColor: '#111827' }
 };
 
 export const getDefaultControlState = (component: Component | null): ComponentState['control'] => {
