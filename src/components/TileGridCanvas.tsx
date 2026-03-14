@@ -69,8 +69,50 @@ const TileGridCanvas = () => {
     const showLabel = tileW >= 30;
     const showVacuumBadge = tileW >= 18 && tileH >= 40;
     const showVacuumText = tileW >= 62 && tileH >= 46;
-    const showControlBadge = tileW >= 108 && tileH >= 46;
-    const showControlText = tileW >= 108 && tileH >= 46;
+    const controlFontSize = Math.max(6, Math.floor(Math.min(tileW, tileH) * 0.1));
+    const controlMinHeight = Math.max(14, Math.floor(Math.min(tileW, tileH) * 0.50));
+    const controlMinWidth = Math.max(14, Math.floor(Math.min(tileW, tileH) * 0.50));
+    const controlHorizontalPadding = 6;
+    const controlGap = 4;
+    const tileInnerPadding = Math.max(2, Math.min(tileW, tileH) * 0.05);
+    const controlHeightFits = tileH >= 46;
+    const availableBottomWidth = Math.max(0, tileW - (tileInnerPadding * 2));
+
+    const estimateTextWidth = (text: string, fontSize: number) => {
+        const averageCharacterWidth = fontSize * 0.62;
+        return Math.ceil(text.length * averageCharacterWidth);
+    };
+
+    const controlTextCandidates = ['ON', 'OFF', 'OPEN', 'CLOSED'];
+    const largestControlTextWidth = Math.max(...controlTextCandidates.map((text) => estimateTextWidth(text, controlFontSize)));
+    const controlWithTextWidth = Math.max(
+        controlMinWidth,
+        largestControlTextWidth + (controlHorizontalPadding * 2)
+    );
+
+    const getControlLayout = (tile: (typeof gridHook.grid)[number][number]) => {
+        const vacuumBadgeMinWidth = showVacuumBadge
+            ? (showVacuumText
+                ? Math.max(
+                    controlMinWidth,
+                    estimateTextWidth(getVacuumDisplay(tile.state.vacuum).label, controlFontSize) + 12
+                )
+                : controlMinWidth)
+            : 0;
+
+        const requiredBottomWidthWithText =
+            vacuumBadgeMinWidth + (showVacuumBadge ? controlGap : 0) + controlWithTextWidth;
+        const requiredBottomWidthCompact =
+            vacuumBadgeMinWidth + (showVacuumBadge ? controlGap : 0) + controlMinWidth;
+
+        const showControlWithText = controlHeightFits && requiredBottomWidthWithText <= availableBottomWidth;
+        const showControlCompact = !showControlWithText && controlHeightFits && requiredBottomWidthCompact <= availableBottomWidth;
+
+        return {
+            showControlBadge: showControlWithText || showControlCompact,
+            showControlText: showControlWithText
+        };
+    };
 
     // Visual scaling
     // We use Math.min(tileW, tileH) as a base for scaling strokes and fonts
@@ -238,6 +280,7 @@ const TileGridCanvas = () => {
                         >
                             {gridHook.grid.map((row, rowIndex) =>
                                 row.map((tile, colIndex) => {
+                                    const controlLayout = getControlLayout(tile);
                                     const tileStatus = getTileStatus(tile, rowIndex, colIndex, gridHook.grid);
                                     const visibleStatusBadgeCount =
                                         (tileStatus.hasError && showErrorIndicator ? 1 : 0) +
@@ -271,7 +314,7 @@ const TileGridCanvas = () => {
                                                 borderStyle: 'solid',
                                                 borderColor: strokeColor,
                                                 borderRadius: `${baseScale * 0.15}px`,
-                                                padding: `${Math.max(2, baseScale * 0.05)}px`
+                                                padding: `${tileInnerPadding}px`
                                             }}
                                         >
                                             {/* Label */}
@@ -312,31 +355,35 @@ const TileGridCanvas = () => {
                                                 >
                                                     {showVacuumBadge && (
                                                         <div
-                                                            className="px-1.5 py-0.5 rounded font-bold border border-black text-center flex-1"
-                                                            style={{
+                                                            className="px-1.5 py-0.5 rounded font-bold border border-black text-center flex-1 overflow-hidden"                                                            style={{
                                                                 fontSize: `${Math.max(6, Math.floor(baseScale * 0.1))}px`,
                                                                 minHeight: `${Math.max(14, Math.floor(baseScale * 0.50))}px`,
                                                                 display: 'flex',
                                                                 alignItems: 'center',
                                                                 justifyContent: 'center',
+                                                                overflow: 'hidden',
                                                                 backgroundColor: getVacuumDisplay(tile.state.vacuum).color,
                                                                 color: getVacuumDisplay(tile.state.vacuum).textColor
 
                                                             }}
                                                         >
-                                                            {showVacuumText ? getVacuumDisplay(tile.state.vacuum).label : ''}
+                                                            {showVacuumText ? (
+                                                                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                                                    {getVacuumDisplay(tile.state.vacuum).label}
+                                                                </span>
+                                                            ) : ''}
                                                         </div>
                                                     )}
 
-                                                    {showControlBadge && (['pumping-stand','hv-pump','fore-vacuum','valve','venting-valve'].includes(tile.component.id)) && (
+                                                    {controlLayout.showControlBadge && (['pumping-stand','hv-pump','fore-vacuum','valve','venting-valve'].includes(tile.component.id)) && (
                                                         <button
                                                             onClick={(e) => handleControlClick(rowIndex, colIndex, e)}
                                                             className="rounded font-bold border border-black text-white flex items-center justify-center"
                                                             style={{
-                                                                fontSize: `${Math.max(6, Math.floor(baseScale * 0.1))}px`,
-                                                                minHeight: `${Math.max(14, Math.floor(baseScale * 0.50))}px`,
-                                                                minWidth: `${Math.max(14, Math.floor(baseScale * 0.50))}px`,
-                                                                padding: showControlText ? '2px 6px' : '2px',
+                                                                fontSize: `${controlFontSize}px`,
+                                                                minHeight: `${controlMinHeight}px`,
+                                                                minWidth: `${controlMinWidth}px`,
+                                                                padding: controlLayout.showControlText ? '2px 6px' : '2px',
                                                                 lineHeight: 1,
                                                                 backgroundColor:
                                                                     (tile.state.control === 'on' || tile.state.control === 'open')
@@ -344,7 +391,7 @@ const TileGridCanvas = () => {
                                                                         : '#ef4444'
                                                             }}
                                                         >
-                                                            {showControlText
+                                                            {controlLayout.showControlText
                                                                 ? (tile.state.control === 'on' ? 'ON'
                                                                     : tile.state.control === 'off' ? 'OFF'
                                                                         : tile.state.control === 'open' ? 'OPEN'
