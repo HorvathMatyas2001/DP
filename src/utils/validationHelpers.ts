@@ -2,8 +2,9 @@ import { Tile, TileStatus, Grid } from '../types';
 import { getConnectionCount } from './connectionHelpers';
 import { validateGrid } from '../services/simulationService';
 
-export const getTileStatus = (tile: Tile, row: number, col: number, grid: Grid): TileStatus => {
-    if (!tile.component) {
+export const createErrorLookupKey = (row: number, col: number): string => `${row}-${col}`;
+
+export const getTileStatus = (tile: Tile, row: number, col: number, errorLookup: Set<string>): TileStatus => {    if (!tile.component) {
         return { hasWarning: false, hasError: false };
     }
 
@@ -14,9 +15,7 @@ export const getTileStatus = (tile: Tile, row: number, col: number, grid: Grid):
         connectionCount < component.minConnections ||
         connectionCount > component.maxConnections;
 
-    // Check for simulation errors
-    const gridErrors = validateGrid(grid);
-    const hasError = gridErrors.some(error => error.row === row && error.col === col);
+    const hasError = errorLookup.has(createErrorLookupKey(row, col));
 
     return { hasWarning, hasError };
 };
