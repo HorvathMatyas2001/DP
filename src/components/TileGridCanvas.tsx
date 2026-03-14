@@ -65,6 +65,7 @@ const TileGridCanvas = () => {
     const { w: tileW, h: tileH } = calculateDynamicTileSize();
 
     const showWarningIndicator = tileW >= 55 && tileH >= 54;
+    const showErrorIndicator = tileW >= 55 && tileH >= 54;
     const showLabel = tileW >= 30;
     const showVacuumBadge = tileW >= 18 && tileH >= 40;
     const showVacuumText = tileW >= 62 && tileH >= 46;
@@ -73,12 +74,17 @@ const TileGridCanvas = () => {
 
     // Visual scaling
     // We use Math.min(tileW, tileH) as a base for scaling strokes and fonts
-    const strokeColor = '#1a1a1a'; // Define this explicitly
-    const baseScale = Math.min(tileW, tileH); //
-    const strokeWidth = Math.max(1, Math.floor(baseScale * 0.05)); //
-    const tileGap = CANVAS_CONFIG.ESTIMATED_GAP; //
-    const pipeWidth = Math.max(4, Math.floor(baseScale * 0.25)); //
-    const pipeDepth = strokeWidth + (tileGap / 2) + 2; //
+    const strokeColor = '#1a1a1a';
+    const baseScale = Math.min(tileW, tileH);
+    const strokeWidth = Math.max(1, Math.floor(baseScale * 0.05));
+    const tileGap = CANVAS_CONFIG.ESTIMATED_GAP;
+    const pipeWidth = Math.max(4, Math.floor(baseScale * 0.25));
+    const pipeDepth = strokeWidth + (tileGap / 2) + 2;
+    const labelLeftOffset = 4;
+    const statusBadgeSize = Math.max(16, baseScale * 0.2);
+    const statusBadgeRightOffset = 4;
+    const statusBadgeGap = 4;
+
 
     // Mouse handlers
     const handleMouseDown = (row: number, col: number) => {
@@ -231,7 +237,20 @@ const TileGridCanvas = () => {
                             }}
                         >
                             {gridHook.grid.map((row, rowIndex) =>
-                                row.map((tile, colIndex) => (
+                                row.map((tile, colIndex) => {
+                                    const tileStatus = getTileStatus(tile, rowIndex, colIndex, gridHook.grid);
+                                    const visibleStatusBadgeCount =
+                                        (tileStatus.hasError && showErrorIndicator ? 1 : 0) +
+                                        (tileStatus.hasWarning && showWarningIndicator ? 1 : 0);
+                                    const statusBadgeReserve =
+                                        visibleStatusBadgeCount > 0
+                                            ? (visibleStatusBadgeCount * statusBadgeSize) +
+                                            ((visibleStatusBadgeCount - 1) * statusBadgeGap) +
+                                            statusBadgeRightOffset +
+                                            labelLeftOffset
+                                            : 0;
+
+                                    return (
                                     <div
                                         key={`${rowIndex}-${colIndex}`}
                                         className="relative"
@@ -261,7 +280,7 @@ const TileGridCanvas = () => {
                                                     className="absolute top-1 left-1 bg-white border border-black px-1.5 py-0.5 rounded-full z-30 pointer-events-none shadow-sm"
                                                     style={{
                                                         fontSize: `${Math.max(6, Math.floor(baseScale * 0.18))}px`,
-                                                        maxWidth: '75%',
+                                                        maxWidth: `calc(100% - ${labelLeftOffset}px - ${statusBadgeReserve}px)`,
                                                         overflow: 'hidden',
                                                         textOverflow: 'ellipsis',
                                                         whiteSpace: 'nowrap',
@@ -276,9 +295,9 @@ const TileGridCanvas = () => {
                                             {/* Status */}
                                             {tile.component && (
                                                 <TileStatusIndicator
-                                                    status={getTileStatus(tile, rowIndex, colIndex, gridHook.grid)}
-                                                    tileSize={baseScale}
+                                                    status={tileStatus}                                                    tileSize={baseScale}
                                                     hideWarning={!showWarningIndicator}
+                                                    hideError={!showErrorIndicator}
                                                 />
                                             )}
 
@@ -349,7 +368,8 @@ const TileGridCanvas = () => {
                                             />
                                         </div>
                                     </div>
-                                ))
+                                    );
+                                })
                             )}
                         </div>
                     </div>

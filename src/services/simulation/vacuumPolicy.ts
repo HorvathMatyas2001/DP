@@ -4,7 +4,7 @@ export const VACUUM_STATES = {
     HIGH_VACUUM: 'vacuum',
     FORE_VACUUM: 'forevacuum',
     AIR: 'air',
-    UNKNOWN: 'unknown'
+    Undefined: 'undefined'
 } as const;
 
 export type VacuumState = (typeof VACUUM_STATES)[keyof typeof VACUUM_STATES];
@@ -32,7 +32,7 @@ export const applyUnsafeVacuum = (
     connectedTiles: ConnectedTile[]
 ) => {
     connectedTiles.forEach(({ row, col }) => {
-        grid[row][col].state.vacuum = VACUUM_STATES.UNKNOWN;
+        grid[row][col].state.vacuum = VACUUM_STATES.Undefined;
     });
 };
 
