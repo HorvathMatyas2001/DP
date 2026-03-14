@@ -2,6 +2,8 @@ import { writeTextFile, readTextFile } from '@tauri-apps/plugin-fs';
 import { Grid } from '../types';
 import { COMPONENTS } from '../utils/constants';
 import { getDefaultControlState } from '../utils/componentStateHelpers';
+import { VACUUM_STATES } from './simulation/vacuumPolicy';
+import type { VacuumState } from './simulation/vacuumPolicy';
 
 export interface BoardData {
     Board: {
@@ -13,7 +15,7 @@ export interface BoardData {
             RIGHT: boolean;
         };
         state: {
-            vacuum: 'vacuum' | 'forevacuum' | 'air' | 'unknown';
+            vacuum: VacuumState;
             control: 'on' | 'off' | 'open' | 'closed';
         };
     }[][];
@@ -42,7 +44,7 @@ export const saveGridToFile = async (grid: Grid, filePath: string): Promise<void
                     LEFT: tile.connections.LEFT,
                     RIGHT: tile.connections.RIGHT
                 },
-                state: tile.state as { vacuum: 'vacuum' | 'forevacuum' | 'air' | 'unknown'; control: 'on' | 'off' | 'open' | 'closed' }
+                state: tile.state as { vacuum: VacuumState; control: 'on' | 'off' | 'open' | 'closed' }
             }))
         )
     };
@@ -84,7 +86,7 @@ export const loadGridFromFile = async (filePath: string): Promise<{
                     RIGHT: tileData.connections.RIGHT || false
                 },
                 state: {
-                    vacuum: tileData.state?.vacuum || 'air',
+                    vacuum: tileData.state?.vacuum || VACUUM_STATES.AIR,
                     control: component
                         ? normalizeControlState(component.id, tileData.state?.control)
                         : getDefaultControlState(component)

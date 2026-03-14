@@ -1,4 +1,9 @@
 import { Grid} from '../types';
+import {
+    applySafePumpVacuum,
+    applyUnsafeVacuum,
+    applyVentingVacuum
+} from './simulation/vacuumPolicy';
 
 export interface SimulationError {
     row: number;
@@ -65,7 +70,6 @@ const getConnectedTiles = (
     return connected;
 };
 
-
 const hasOpenVentingValve = (
     grid: Grid,
     connectedTiles: { row: number; col: number }[]
@@ -82,15 +86,6 @@ const hasActivePump = (
     return PUMP_COMPONENT_IDS.includes(tile.component?.id || '') && tile.state.control === 'on';
 });
 
-const setConnectedVacuumUnknown = (
-    grid: Grid,
-    connectedTiles: { row: number; col: number }[]
-) => {
-    connectedTiles.forEach(({ row, col }) => {
-        grid[row][col].state.vacuum = 'unknown';
-    });
-};
-
 export const activatePump = (
     grid: Grid,
     row: number,
@@ -105,7 +100,7 @@ export const activatePump = (
     const tile = newGrid[row][col];
 
     if (!PUMP_COMPONENT_IDS.includes(tile.component?.id || '')) {
-        return {updatedGrid: grid, errors: []};
+        return { updatedGrid: grid, errors: []};
     }
 
     const connectedTiles = getConnectedTiles(newGrid, row, col);
@@ -113,14 +108,11 @@ export const activatePump = (
     newGrid[row][col].state.control = 'on';
 
     if (hasOpenVentingValve(newGrid, connectedTiles)) {
-        setConnectedVacuumUnknown(newGrid, connectedTiles);
+        applyUnsafeVacuum(newGrid, connectedTiles);
         return { updatedGrid: newGrid, errors: [] };
     }
 
-    const vacuumLevel = tile.component?.id === 'fore-vacuum' ? 'forevacuum' : 'vacuum';
-    connectedTiles.forEach(({ row: r, col: c }) => {
-        newGrid[r][c].state.vacuum = vacuumLevel;
-    });
+    applySafePumpVacuum(newGrid, connectedTiles, tile.component?.id);
 
     return { updatedGrid: newGrid, errors: [] };
 };
@@ -163,13 +155,11 @@ export const openVentingValve = (
     newGrid[row][col].state.control = 'open';
 
     if (hasActivePump(newGrid, connectedTiles)) {
-        setConnectedVacuumUnknown(newGrid, connectedTiles);
+        applyUnsafeVacuum(newGrid, connectedTiles);
         return { updatedGrid: newGrid, errors: [] };
     }
 
-    connectedTiles.forEach(({ row: r, col: c }) => {
-        newGrid[r][c].state.vacuum = 'air';
-    });
+    applyVentingVacuum(newGrid, connectedTiles);
 
     return { updatedGrid: newGrid, errors: [] };
 };

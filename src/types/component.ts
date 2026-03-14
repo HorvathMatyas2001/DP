@@ -1,3 +1,5 @@
+import type { VacuumState } from '../services/simulation/vacuumPolicy';
+
 export interface Component {
     id: string;
     name: string;
@@ -9,6 +11,6 @@ export interface Component {
 }
 
 export interface ComponentState {
-    vacuum: 'vacuum' | 'forevacuum' | 'air' | 'unknown';
+    vacuum: VacuumState;
     control: 'on' | 'off' | 'open' | 'closed';
 }

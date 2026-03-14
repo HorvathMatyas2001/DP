@@ -1,4 +1,5 @@
 import { Component, ComponentState } from '../types';
+import { VACUUM_STATES } from '../services/simulation/vacuumPolicy';
 
 const CLOSED_BY_DEFAULT = new Set(['valve', 'venting-valve']);
 
@@ -14,10 +15,10 @@ const TILE_LABELS: Record<string, string> = {
 };
 
 const VACUUM_STYLE: Record<ComponentState['vacuum'], { label: string; color: string; textColor: string }> = {
-    air: { label: 'Air', color: '#d1d5db', textColor: '#111827' },
-    forevacuum: { label: 'Forevacuum', color: '#bfdbfe', textColor: '#1e3a8a' },
-    vacuum: { label: 'Vacuum', color: '#4b5563', textColor: '#f9fafb' },
-    unknown: { label: 'Unknown', color: '#f59e0b', textColor: '#111827' }
+    [VACUUM_STATES.AIR]: { label: 'Air', color: '#d1d5db', textColor: '#111827' },
+    [VACUUM_STATES.FORE_VACUUM]: { label: 'Forevacuum', color: '#bfdbfe', textColor: '#1e3a8a' },
+    [VACUUM_STATES.HIGH_VACUUM]: { label: 'Vacuum', color: '#4b5563', textColor: '#f9fafb' },
+    [VACUUM_STATES.UNKNOWN]: { label: 'Unknown', color: '#f59e0b', textColor: '#111827' }
 };
 
 export const getDefaultControlState = (component: Component | null): ComponentState['control'] => {
