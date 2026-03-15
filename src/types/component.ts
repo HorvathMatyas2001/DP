@@ -1,4 +1,4 @@
-import type { VacuumState } from '../services/simulation/vacuumPolicy';
+import type {VacuumState} from '../services/simulation/vacuumPolicy';
 
 export interface Component {
     id: string;

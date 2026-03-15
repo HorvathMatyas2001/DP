@@ -1,6 +1,6 @@
-import { MouseEvent, useCallback } from 'react';
-import { Component, TilePosition } from '../types';
-import { useGrid } from './useGrid';
+import {MouseEvent, useCallback} from 'react';
+import {Component, TilePosition} from '../types';
+import {useGrid} from './useGrid';
 
 type UseGridInteractionsParams = {
     gridHook: ReturnType<typeof useGrid>;
@@ -14,7 +14,7 @@ export const useGridInteractions = ({
                                         setSelectedTile
                                     }: UseGridInteractionsParams) => {
     const handleMouseDown = useCallback((row: number, col: number) => {
-        gridHook.setDragStart({ row, col });
+        gridHook.setDragStart({row, col});
         gridHook.setIsDragging(false);
     }, [gridHook]);
 
@@ -39,7 +39,7 @@ export const useGridInteractions = ({
 
     const handleRightClick = useCallback((row: number, col: number, e: MouseEvent) => {
         e.preventDefault();
-        setSelectedTile({ row, col });
+        setSelectedTile({row, col});
     }, [setSelectedTile]);
 
     const handleControlClick = useCallback((row: number, col: number, e: MouseEvent) => {

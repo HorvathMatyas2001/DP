@@ -1,7 +1,7 @@
-import { useCallback } from 'react';
-import { Component } from '../types';
-import { useFileOperations } from './useFileOperations';
-import { useGrid } from './useGrid';
+import {useCallback} from 'react';
+import {Component} from '../types';
+import {useFileOperations} from './useFileOperations';
+import {useGrid} from './useGrid';
 
 type UseTileGridFileControllerParams = {
     fileOps: ReturnType<typeof useFileOperations>;
@@ -19,7 +19,7 @@ export const useTileGridFileController = ({
                                               setSelectedComponent
                                           }: UseTileGridFileControllerParams) => {
     const handleCreateNewFile = useCallback((fileName: string, width: number, height: number, fullPath: string) => {
-        console.log('Creating new file:', { fileName, width, height, path: fullPath });
+        console.log('Creating new file:', {fileName, width, height, path: fullPath});
         fileOps.createNewFile(fileName, fullPath);
         gridHook.resetGrid(height, width);
         setSelectedComponent(undefined);
@@ -42,7 +42,7 @@ export const useTileGridFileController = ({
             const result = await fileOps.loadFile(filePath);
 
             gridHook.setGrid(result.grid);
-            gridHook.setGridSize({ rows: result.height, cols: result.width });
+            gridHook.setGridSize({rows: result.height, cols: result.width});
             setShowOpenFileDialog(false);
         } catch (error) {
             console.error('Failed to load file:', error);

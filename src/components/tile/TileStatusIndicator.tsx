@@ -1,5 +1,5 @@
 import React from 'react';
-import { TileStatus } from '../../types';
+import {TileStatus} from '../../types';
 
 interface TileStatusIndicatorProps {
     status: TileStatus;
@@ -8,7 +8,12 @@ interface TileStatusIndicatorProps {
     hideError?: boolean;
 }
 
-const TileStatusIndicator: React.FC<TileStatusIndicatorProps> = ({ status, tileSize, hideWarning = false, hideError = false }) => {
+const TileStatusIndicator: React.FC<TileStatusIndicatorProps> = ({
+                                                                     status,
+                                                                     tileSize,
+                                                                     hideWarning = false,
+                                                                     hideError = false
+                                                                 }) => {
     const badgeSize = Math.max(16, tileSize * 0.2);
     const badgeFontSize = Math.max(10, tileSize * 0.15);
 

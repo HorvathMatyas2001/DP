@@ -1,4 +1,4 @@
-import { Grid } from '../../types';
+import {Grid} from '../../types';
 
 export const VACUUM_STATES = {
     HIGH_VACUUM: 'vacuum',
@@ -22,7 +22,7 @@ export const applySafePumpVacuum = (
 ) => {
     const vacuumLevel = getPumpVacuumLevel(componentId);
 
-    connectedTiles.forEach(({ row, col }) => {
+    connectedTiles.forEach(({row, col}) => {
         grid[row][col].state.vacuum = vacuumLevel;
     });
 };
@@ -31,7 +31,7 @@ export const applyUnsafeVacuum = (
     grid: Grid,
     connectedTiles: ConnectedTile[]
 ) => {
-    connectedTiles.forEach(({ row, col }) => {
+    connectedTiles.forEach(({row, col}) => {
         grid[row][col].state.vacuum = VACUUM_STATES.Undefined;
     });
 };
@@ -40,7 +40,7 @@ export const applyVentingVacuum = (
     grid: Grid,
     connectedTiles: ConnectedTile[]
 ) => {
-    connectedTiles.forEach(({ row, col }) => {
+    connectedTiles.forEach(({row, col}) => {
         grid[row][col].state.vacuum = VACUUM_STATES.AIR;
     });
 };

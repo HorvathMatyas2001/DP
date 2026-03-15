@@ -1,4 +1,4 @@
-import { Tile, Grid, GridSize } from '../types';
+import {Tile, Grid, GridSize} from '../types';
 
 export const getConnectionCount = (tile: Tile): number => {
     let count = 0;

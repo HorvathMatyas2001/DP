@@ -1,12 +1,12 @@
-import { useState } from 'react';
-import { open } from '@tauri-apps/plugin-dialog';
+import {useState} from 'react';
+import {open} from '@tauri-apps/plugin-dialog';
 
 interface NewFileDialogProps {
     onClose: () => void;
     onCreate: (fileName: string, width: number, height: number, path: string) => void;
 }
 
-const NewFileDialog = ({ onClose, onCreate }: NewFileDialogProps) => {
+const NewFileDialog = ({onClose, onCreate}: NewFileDialogProps) => {
     // Dimension restrictions
     const X_MIN_DIMENSION = 2;
     const Y_MIN_DIMENSION = 2;
@@ -125,7 +125,7 @@ const NewFileDialog = ({ onClose, onCreate }: NewFileDialogProps) => {
             ? `${path}${fileName}.json`
             : `${path}/${fileName}.json`;
 
-        console.log('Creating new file:', { fileName, width, height, path: fullPath });
+        console.log('Creating new file:', {fileName, width, height, path: fullPath});
 
         onCreate(fileName, width, height, fullPath);
         onClose();

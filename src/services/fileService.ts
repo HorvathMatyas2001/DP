@@ -1,9 +1,9 @@
-import { writeTextFile, readTextFile } from '@tauri-apps/plugin-fs';
-import { Grid } from '../types';
-import { COMPONENTS } from '../utils/constants';
-import { getDefaultControlState } from '../utils/componentStateHelpers';
-import { VACUUM_STATES } from './simulation/vacuumPolicy';
-import type { VacuumState } from './simulation/vacuumPolicy';
+import {writeTextFile, readTextFile} from '@tauri-apps/plugin-fs';
+import {Grid} from '../types';
+import {COMPONENTS} from '../utils/constants';
+import {getDefaultControlState} from '../utils/componentStateHelpers';
+import {VACUUM_STATES} from './simulation/vacuumPolicy';
+import type {VacuumState} from './simulation/vacuumPolicy';
 
 export interface BoardData {
     Board: {
@@ -95,5 +95,5 @@ export const loadGridFromFile = async (filePath: string): Promise<{
         })
     );
 
-    return { grid, width, height };
+    return {grid, width, height};
 };

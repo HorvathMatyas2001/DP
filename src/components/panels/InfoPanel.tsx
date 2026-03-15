@@ -1,6 +1,8 @@
 import React from 'react';
-import { Tile, TilePosition } from '../../types';import { getConnectionCount } from '../../utils/connectionHelpers';
-import { getTileErrors, ValidationErrorMap } from '../../utils/validationHelpers';import { getVacuumDisplay } from '../../utils/componentStateHelpers';
+import {Tile, TilePosition} from '../../types';
+import {getConnectionCount} from '../../utils/connectionHelpers';
+import {getTileErrors, ValidationErrorMap} from '../../utils/validationHelpers';
+import {getVacuumDisplay} from '../../utils/componentStateHelpers';
 
 interface InfoPanelProps {
     selectedTile: TilePosition | null;
@@ -34,7 +36,8 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
 
 
     return (
-        <div className={`bg-white rounded-lg shadow-lg flex flex-col border border-gray-200 overflow-hidden ${className || 'w-80'}`}>
+        <div
+            className={`bg-white rounded-lg shadow-lg flex flex-col border border-gray-200 overflow-hidden ${className || 'w-80'}`}>
             {/* Header - Stays fixed at the top */}
             <div className="p-4 border-b border-gray-100 bg-gray-50/50 flex-none">
                 <h2 className="text-lg font-bold text-gray-700 truncate">Info Panel</h2>
@@ -47,14 +50,16 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
                 <div className="flex flex-col items-center">
                     <div
                         className={`w-24 h-24 lg:w-32 lg:h-32 rounded-lg flex flex-col items-center justify-between border-2 lg:border-4 border-black shadow-md shrink-0 ${component.color}`}
-                        style={{ padding: '8px' }}
+                        style={{padding: '8px'}}
                     >
-                        <div className="bg-white border border-black px-2 py-0.5 rounded-full text-[10px] lg:text-xs font-bold truncate max-w-full">
+                        <div
+                            className="bg-white border border-black px-2 py-0.5 rounded-full text-[10px] lg:text-xs font-bold truncate max-w-full">
                             {component.name}
                         </div>
 
                         <div className="flex flex-wrap justify-center gap-1 mt-auto">
-                            <div className="px-1.5 py-0.5 bg-white border border-black rounded text-[9px] lg:text-xs font-bold">
+                            <div
+                                className="px-1.5 py-0.5 bg-white border border-black rounded text-[9px] lg:text-xs font-bold">
                                 {getVacuumDisplay(tile.state.vacuum).label}
                             </div>
                             {component.activeElement && (
@@ -83,7 +88,8 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
                 <div className="border-t pt-4">
                     <h3 className="font-bold text-xs uppercase tracking-wider text-gray-400 mb-3">Actions</h3>
                     <div className="space-y-2">
-                        <div className="w-full px-3 py-2 rounded-lg border border-gray-200 bg-gray-50 flex flex-wrap justify-between items-center gap-2">
+                        <div
+                            className="w-full px-3 py-2 rounded-lg border border-gray-200 bg-gray-50 flex flex-wrap justify-between items-center gap-2">
                             <span className="text-xs font-medium text-gray-600">Vacuum:</span>
                             <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-gray-100 text-gray-800">
                                 {getVacuumDisplay(tile.state.vacuum).label}
@@ -128,7 +134,8 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
                         </div>
                         <div className="flex justify-between gap-2">
                             <span className="text-gray-500">Type:</span>
-                            <span className="font-medium italic truncate">{component.activeElement ? 'Active' : 'Passive'}</span>
+                            <span
+                                className="font-medium italic truncate">{component.activeElement ? 'Active' : 'Passive'}</span>
                         </div>
                     </div>
                 </div>
@@ -140,12 +147,14 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
                     </h3>
                     <div className="space-y-2">
                         {connectionCount < component.minConnections && (
-                            <div className="bg-yellow-50 border border-yellow-200 rounded p-2 text-[10px] leading-tight text-yellow-800 break-words">
+                            <div
+                                className="bg-yellow-50 border border-yellow-200 rounded p-2 text-[10px] leading-tight text-yellow-800 break-words">
                                 <strong>Insufficient:</strong> {connectionCount}/{component.minConnections} required
                             </div>
                         )}
                         {connectionCount > component.maxConnections && (
-                            <div className="bg-yellow-50 border border-yellow-200 rounded p-2 text-[10px] leading-tight text-yellow-800 break-words">
+                            <div
+                                className="bg-yellow-50 border border-yellow-200 rounded p-2 text-[10px] leading-tight text-yellow-800 break-words">
                                 <strong>Limit exceeded:</strong> Max {component.maxConnections} allowed
                             </div>
                         )}
@@ -162,7 +171,8 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
                     <div className="space-y-1">
                         {errors.length > 0 ? (
                             errors.map((error, index) => (
-                                <div key={index} className="bg-red-50 border border-red-200 rounded p-2 text-xs text-red-800">
+                                <div key={index}
+                                     className="bg-red-50 border border-red-200 rounded p-2 text-xs text-red-800">
                                     {error}
                                 </div>
                             ))

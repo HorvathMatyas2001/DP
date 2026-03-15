@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import {useState} from 'react';
 
 interface HeaderProps {
     onNew: () => void;
@@ -86,7 +86,7 @@ const Header = ({
                             >
                                 Save As
                             </button>
-                            <hr className="my-1" />
+                            <hr className="my-1"/>
                             <button
                                 onClick={() => window.close()}
                                 className="w-full text-left px-4 py-2 hover:bg-gray-100"
@@ -116,14 +116,15 @@ const Header = ({
                                 onMouseEnter={() => setShowAddMenu(true)}
                                 onMouseLeave={() => setShowAddMenu(false)}
                             >
-                                <button className="w-full text-left px-4 py-2 hover:bg-gray-100 flex justify-between items-center">
+                                <button
+                                    className="w-full text-left px-4 py-2 hover:bg-gray-100 flex justify-between items-center">
                                     Add
                                     <span>▶</span>
                                 </button>
                                 {showAddMenu && (
                                     <div
                                         className="absolute left-full top-0 w-48 bg-white text-gray-800 rounded shadow-lg"
-                                        style={{ marginLeft: '-4px' }}
+                                        style={{marginLeft: '-4px'}}
                                         onMouseEnter={() => setShowAddMenu(true)}
                                         onMouseLeave={() => setShowAddMenu(false)}
                                     >
@@ -177,14 +178,15 @@ const Header = ({
                                 onMouseEnter={() => setShowRemoveMenu(true)}
                                 onMouseLeave={() => setShowRemoveMenu(false)}
                             >
-                                <button className="w-full text-left px-4 py-2 hover:bg-gray-100 flex justify-between items-center">
+                                <button
+                                    className="w-full text-left px-4 py-2 hover:bg-gray-100 flex justify-between items-center">
                                     Remove
                                     <span>▶</span>
                                 </button>
                                 {showRemoveMenu && (
                                     <div
                                         className="absolute left-full top-0 w-48 bg-white text-gray-800 rounded shadow-lg"
-                                        style={{ marginLeft: '-4px' }}
+                                        style={{marginLeft: '-4px'}}
                                         onMouseEnter={() => setShowRemoveMenu(true)}
                                         onMouseLeave={() => setShowRemoveMenu(false)}
                                     >

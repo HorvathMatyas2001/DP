@@ -1,5 +1,5 @@
 import React from 'react';
-import { Component } from '../../types';
+import {Component} from '../../types';
 
 interface ComponentPaletteProps {
     components: Component[];
@@ -25,7 +25,8 @@ const ComponentPalette: React.FC<ComponentPaletteProps> = ({
     };
 
     return (
-        <div className={`bg-white rounded-lg shadow-lg flex flex-col overflow-hidden border border-gray-200 ${className}`}>
+        <div
+            className={`bg-white rounded-lg shadow-lg flex flex-col overflow-hidden border border-gray-200 ${className}`}>
             <div className="p-4 border-b border-gray-100 bg-gray-50/50">
                 <h2 className="text-lg font-bold text-gray-700">Tools</h2>
             </div>

@@ -1,4 +1,4 @@
-import { Component, ComponentState } from './component';
+import {Component, ComponentState} from './component';
 
 export interface TileConnections {
     UP: boolean;

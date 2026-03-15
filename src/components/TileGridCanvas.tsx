@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {useCallback, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import Header from './Header';
 import NewFileDialog from './NewFileDialog';
 import SaveAsDialog from './SaveAsDialog';
@@ -7,22 +7,22 @@ import ComponentPalette from './panels/ComponentPalette';
 import InfoPanel from './panels/InfoPanel';
 import TileConnection from './tile/TileConnection';
 import TileStatusIndicator from './tile/TileStatusIndicator';
-import { useGrid } from '../hooks/useGrid';
-import { useFileOperations } from '../hooks/useFileOperations';
-import { useTileLayout } from '../hooks/useTileLayout';
-import { useGridInteractions } from '../hooks/useGridInteractions';
-import { useTileGridFileController } from '../hooks/useTileGridFileController';
-import { Component, TilePosition } from '../types';
-import { COMPONENTS, CANVAS_CONFIG } from '../utils/constants';
-import { getTileLabel, getVacuumDisplay } from '../utils/componentStateHelpers';
-import { createValidationErrorMap, getTileStatus } from '../utils/validationHelpers';
-import { validateGrid } from '../services/simulationService';
+import {useGrid} from '../hooks/useGrid';
+import {useFileOperations} from '../hooks/useFileOperations';
+import {useTileLayout} from '../hooks/useTileLayout';
+import {useGridInteractions} from '../hooks/useGridInteractions';
+import {useTileGridFileController} from '../hooks/useTileGridFileController';
+import {Component, TilePosition} from '../types';
+import {COMPONENTS, CANVAS_CONFIG} from '../utils/constants';
+import {getTileLabel, getVacuumDisplay} from '../utils/componentStateHelpers';
+import {createValidationErrorMap, getTileStatus} from '../utils/validationHelpers';
+import {validateGrid} from '../services/simulationService';
 
 const CONTROL_COMPONENT_IDS = ['pumping-stand', 'hv-pump', 'fore-vacuum', 'valve', 'venting-valve'];
 
 const TileGridCanvas = () => {
     const containerRef = useRef<HTMLDivElement>(null);
-    const [containerDim, setContainerDim] = useState({ width: 0, height: 0 });
+    const [containerDim, setContainerDim] = useState({width: 0, height: 0});
 
     const [showNewFileDialog, setShowNewFileDialog] = useState(false);
     const [showSaveAsDialog, setShowSaveAsDialog] = useState(false);
@@ -179,7 +179,7 @@ const TileGridCanvas = () => {
                                     const controlLayout = layout.getControlLayout(tile);
                                     const tileStatus = getTileStatus(tile, rowIndex, colIndex, errorLookup);
                                     const visibleStatusBadgeCount =
-                                        ( (tileStatus.hasError && layout.showErrorIndicator ? 1 : 0) +
+                                        ((tileStatus.hasError && layout.showErrorIndicator ? 1 : 0) +
                                             (tileStatus.hasWarning && layout.showWarningIndicator ? 1 : 0));
                                     const statusBadgeReserve = visibleStatusBadgeCount > 0
                                         ? (visibleStatusBadgeCount * layout.statusBadgeSize) +
@@ -252,7 +252,11 @@ const TileGridCanvas = () => {
                                                                 }}
                                                             >
                                                                 {layout.showVacuumText ? (
-                                                                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                                                    <span style={{
+                                                                        overflow: 'hidden',
+                                                                        textOverflow: 'ellipsis',
+                                                                        whiteSpace: 'nowrap'
+                                                                    }}>
                                                                         {vacuumDisplay.label}
                                                                     </span>
                                                                 ) : ''}
@@ -318,7 +322,8 @@ const TileGridCanvas = () => {
             </div>
 
             {/* Dialogs */}
-            {showNewFileDialog && <NewFileDialog onClose={() => setShowNewFileDialog(false)} onCreate={handleCreateNewFile} />}
+            {showNewFileDialog &&
+                <NewFileDialog onClose={() => setShowNewFileDialog(false)} onCreate={handleCreateNewFile}/>}
             {showSaveAsDialog && (
                 <SaveAsDialog
                     initialFileName={fileOps.currentFileName || 'untitled'}

@@ -1,4 +1,4 @@
-import { save } from '@tauri-apps/plugin-dialog';
+import {save} from '@tauri-apps/plugin-dialog';
 
 interface SaveAsDialogProps {
     initialFileName: string;
@@ -6,12 +6,12 @@ interface SaveAsDialogProps {
     onSaveAs: (fullPath: string) => void; // Simplified: just takes the final path
 }
 
-const SaveAsDialog = ({ initialFileName, onClose, onSaveAs }: SaveAsDialogProps) => {
+const SaveAsDialog = ({initialFileName, onClose, onSaveAs}: SaveAsDialogProps) => {
     const handleSaveBrowse = async () => {
         const selected = await save({
             title: 'Save Project As',
             defaultPath: `${initialFileName}.json`,
-            filters: [{ name: 'JSON Files', extensions: ['json'] }]
+            filters: [{name: 'JSON Files', extensions: ['json']}]
         });
 
         if (selected && typeof selected === 'string') {

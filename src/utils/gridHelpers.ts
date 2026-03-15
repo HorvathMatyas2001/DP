@@ -1,10 +1,10 @@
-import { Tile, Grid, GridSize } from '../types';
-import { VACUUM_STATES } from '../services/simulation/vacuumPolicy';
+import {Tile, Grid, GridSize} from '../types';
+import {VACUUM_STATES} from '../services/simulation/vacuumPolicy';
 
 export const createEmptyTile = (): Tile => ({
     component: null,
-    connections: { UP: false, DOWN: false, LEFT: false, RIGHT: false },
-    state: { vacuum: VACUUM_STATES.AIR, control: 'closed' }
+    connections: {UP: false, DOWN: false, LEFT: false, RIGHT: false},
+    state: {vacuum: VACUUM_STATES.AIR, control: 'closed'}
 });
 
 export const createEmptyGrid = (rows: number, cols: number): Grid => {

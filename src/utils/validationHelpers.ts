@@ -1,5 +1,6 @@
-import { Tile, TileStatus } from '../types';import { getConnectionCount } from './connectionHelpers';
-import { SimulationError } from '../services/simulationService';
+import {Tile, TileStatus} from '../types';
+import {getConnectionCount} from './connectionHelpers';
+import {SimulationError} from '../services/simulationService';
 
 export type ValidationErrorMap = Map<string, SimulationError[]>;
 
@@ -25,7 +26,7 @@ export const createValidationErrorMap = (errors: SimulationError[]): ValidationE
 
 export const getTileStatus = (tile: Tile, row: number, col: number, errorLookup: ValidationErrorMap): TileStatus => {
     if (!tile.component) {
-        return { hasWarning: false, hasError: false };
+        return {hasWarning: false, hasError: false};
     }
 
     const connectionCount = getConnectionCount(tile);
@@ -37,7 +38,7 @@ export const getTileStatus = (tile: Tile, row: number, col: number, errorLookup:
 
     const hasError = (errorLookup.get(createErrorLookupKey(row, col))?.length ?? 0) > 0;
 
-    return { hasWarning, hasError };
+    return {hasWarning, hasError};
 };
 
 export const getTileErrors = (row: number, col: number, errorLookup: ValidationErrorMap): string[] => {

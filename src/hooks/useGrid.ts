@@ -1,13 +1,13 @@
-import { useState } from 'react';
-import { Grid, GridSize, Tile, Component, TilePosition } from '../types';
-import { createEmptyGrid, createEmptyTile } from '../utils/gridHelpers';
-import { disconnectTile as disconnectTileHelper, connectTiles as connectTilesHelper } from '../utils/connectionHelpers';
-import { activatePump, deactivatePump, openVentingValve, closeVentingValve } from '../services/simulationService';
-import { VACUUM_STATES } from '../services/simulation/vacuumPolicy';
-import { getDefaultControlState } from '../utils/componentStateHelpers';
+import {useState} from 'react';
+import {Grid, GridSize, Tile, Component, TilePosition} from '../types';
+import {createEmptyGrid, createEmptyTile} from '../utils/gridHelpers';
+import {disconnectTile as disconnectTileHelper, connectTiles as connectTilesHelper} from '../utils/connectionHelpers';
+import {activatePump, deactivatePump, openVentingValve, closeVentingValve} from '../services/simulationService';
+import {VACUUM_STATES} from '../services/simulation/vacuumPolicy';
+import {getDefaultControlState} from '../utils/componentStateHelpers';
 
 export const useGrid = (initialRows: number = 8, initialCols: number = 8) => {
-    const [gridSize, setGridSize] = useState<GridSize>({ rows: initialRows, cols: initialCols });
+    const [gridSize, setGridSize] = useState<GridSize>({rows: initialRows, cols: initialCols});
     const [grid, setGrid] = useState<Grid>(createEmptyGrid(initialRows, initialCols));
     const [dragStart, setDragStart] = useState<TilePosition | null>(null);
     const [isDragging, setIsDragging] = useState(false);
@@ -17,14 +17,14 @@ export const useGrid = (initialRows: number = 8, initialCols: number = 8) => {
     };
 
     const resetGrid = (rows: number, cols: number) => {
-        setGridSize({ rows, cols });
+        setGridSize({rows, cols});
         setGrid(createEmptyGrid(rows, cols));
     };
 
     const cloneTileForMutation = (tile: Tile): Tile => ({
         ...tile,
-        connections: { ...tile.connections },
-        state: { ...tile.state }
+        connections: {...tile.connections},
+        state: {...tile.state}
     });
 
     const placeComponent = (row: number, col: number, component: Component | null) => {
@@ -37,7 +37,7 @@ export const useGrid = (initialRows: number = 8, initialCols: number = 8) => {
 
         disconnectTileHelper(row, col, newGrid, gridSize);
         newGrid[row][col].component = component;
-        newGrid[row][col].state = { vacuum: VACUUM_STATES.AIR, control: getDefaultControlState(component) };
+        newGrid[row][col].state = {vacuum: VACUUM_STATES.AIR, control: getDefaultControlState(component)};
         setGrid(newGrid);
         return true;
     };
@@ -53,32 +53,32 @@ export const useGrid = (initialRows: number = 8, initialCols: number = 8) => {
 
     const updateTileState = (row: number, col: number, updates: Partial<Tile['state']>) => {
         const newGrid = grid.map(rowTiles => rowTiles.map(cloneTileForMutation));
-        newGrid[row][col].state = { ...newGrid[row][col].state, ...updates };
+        newGrid[row][col].state = {...newGrid[row][col].state, ...updates};
         setGrid(newGrid);
     };
 
     const addColumnLeft = () => {
         const newGrid = grid.map(row => [createEmptyTile(), ...row]);
         setGrid(newGrid);
-        setGridSize({ rows: gridSize.rows, cols: gridSize.cols + 1 });
+        setGridSize({rows: gridSize.rows, cols: gridSize.cols + 1});
     };
 
     const addColumnRight = () => {
         const newGrid = grid.map(row => [...row, createEmptyTile()]);
         setGrid(newGrid);
-        setGridSize({ rows: gridSize.rows, cols: gridSize.cols + 1 });
+        setGridSize({rows: gridSize.rows, cols: gridSize.cols + 1});
     };
 
     const addRowTop = () => {
         const newRow = Array(gridSize.cols).fill(null).map(createEmptyTile);
         setGrid([newRow, ...grid]);
-        setGridSize({ rows: gridSize.rows + 1, cols: gridSize.cols });
+        setGridSize({rows: gridSize.rows + 1, cols: gridSize.cols});
     };
 
     const addRowBottom = () => {
         const newRow = Array(gridSize.cols).fill(null).map(createEmptyTile);
         setGrid([...grid, newRow]);
-        setGridSize({ rows: gridSize.rows + 1, cols: gridSize.cols });
+        setGridSize({rows: gridSize.rows + 1, cols: gridSize.cols});
     };
 
     const removeColumnLeft = () => {
@@ -93,7 +93,7 @@ export const useGrid = (initialRows: number = 8, initialCols: number = 8) => {
         });
 
         setGrid(newGrid);
-        setGridSize({ rows: gridSize.rows, cols: gridSize.cols - 1 });
+        setGridSize({rows: gridSize.rows, cols: gridSize.cols - 1});
         return true;
     };
 
@@ -110,7 +110,7 @@ export const useGrid = (initialRows: number = 8, initialCols: number = 8) => {
         });
 
         setGrid(newGrid);
-        setGridSize({ rows: gridSize.rows, cols: gridSize.cols - 1 });
+        setGridSize({rows: gridSize.rows, cols: gridSize.cols - 1});
         return true;
     };
 
@@ -125,7 +125,7 @@ export const useGrid = (initialRows: number = 8, initialCols: number = 8) => {
         }
 
         setGrid(newGrid.slice(1));
-        setGridSize({ rows: gridSize.rows - 1, cols: gridSize.cols });
+        setGridSize({rows: gridSize.rows - 1, cols: gridSize.cols});
         return true;
     };
 
@@ -141,7 +141,7 @@ export const useGrid = (initialRows: number = 8, initialCols: number = 8) => {
         }
 
         setGrid(newGrid.slice(0, -1));
-        setGridSize({ rows: gridSize.rows - 1, cols: gridSize.cols });
+        setGridSize({rows: gridSize.rows - 1, cols: gridSize.cols});
         return true;
     };
 

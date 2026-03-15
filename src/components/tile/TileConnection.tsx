@@ -1,5 +1,5 @@
 import React from 'react';
-import { Tile, GridSize } from '../../types';
+import {Tile, GridSize} from '../../types';
 
 interface TileConnectionProps {
     tile: Tile;
@@ -38,9 +38,12 @@ const TileConnection: React.FC<TileConnectionProps> = ({
                         transform: `translate(-50%, -${pipeDepth}px)`,
                     }}
                 >
-                    <div className="absolute left-0 top-0 h-full" style={{ width: `${wallThickness}px`, backgroundColor: strokeColor }}></div>
-                    <div className="absolute right-0 top-0 h-full" style={{ width: `${wallThickness}px`, backgroundColor: strokeColor }}></div>
-                    <div className="absolute bottom-0 left-0 w-full" style={{ height: `${wallThickness}px`, backgroundColor: strokeColor }}></div>
+                    <div className="absolute left-0 top-0 h-full"
+                         style={{width: `${wallThickness}px`, backgroundColor: strokeColor}}></div>
+                    <div className="absolute right-0 top-0 h-full"
+                         style={{width: `${wallThickness}px`, backgroundColor: strokeColor}}></div>
+                    <div className="absolute bottom-0 left-0 w-full"
+                         style={{height: `${wallThickness}px`, backgroundColor: strokeColor}}></div>
                     <div
                         className="absolute bg-blue-400"
                         style={{
@@ -63,9 +66,12 @@ const TileConnection: React.FC<TileConnectionProps> = ({
                         transform: `translate(-50%, ${pipeDepth}px)`,
                     }}
                 >
-                    <div className="absolute left-0 top-0 h-full" style={{ width: `${wallThickness}px`, backgroundColor: strokeColor }}></div>
-                    <div className="absolute right-0 top-0 h-full" style={{ width: `${wallThickness}px`, backgroundColor: strokeColor }}></div>
-                    <div className="absolute top-0 left-0 w-full" style={{ height: `${wallThickness}px`, backgroundColor: strokeColor }}></div>
+                    <div className="absolute left-0 top-0 h-full"
+                         style={{width: `${wallThickness}px`, backgroundColor: strokeColor}}></div>
+                    <div className="absolute right-0 top-0 h-full"
+                         style={{width: `${wallThickness}px`, backgroundColor: strokeColor}}></div>
+                    <div className="absolute top-0 left-0 w-full"
+                         style={{height: `${wallThickness}px`, backgroundColor: strokeColor}}></div>
                     <div
                         className="absolute bg-blue-400"
                         style={{
@@ -88,9 +94,12 @@ const TileConnection: React.FC<TileConnectionProps> = ({
                         transform: `translate(-${pipeDepth}px, -50%)`,
                     }}
                 >
-                    <div className="absolute left-0 top-0 w-full" style={{ height: `${wallThickness}px`, backgroundColor: strokeColor }}></div>
-                    <div className="absolute left-0 bottom-0 w-full" style={{ height: `${wallThickness}px`, backgroundColor: strokeColor }}></div>
-                    <div className="absolute right-0 top-0 h-full" style={{ width: `${wallThickness}px`, backgroundColor: strokeColor }}></div>
+                    <div className="absolute left-0 top-0 w-full"
+                         style={{height: `${wallThickness}px`, backgroundColor: strokeColor}}></div>
+                    <div className="absolute left-0 bottom-0 w-full"
+                         style={{height: `${wallThickness}px`, backgroundColor: strokeColor}}></div>
+                    <div className="absolute right-0 top-0 h-full"
+                         style={{width: `${wallThickness}px`, backgroundColor: strokeColor}}></div>
                     <div
                         className="absolute bg-blue-400"
                         style={{
@@ -113,9 +122,12 @@ const TileConnection: React.FC<TileConnectionProps> = ({
                         transform: `translate(${pipeDepth}px, -50%)`,
                     }}
                 >
-                    <div className="absolute left-0 top-0 w-full" style={{ height: `${wallThickness}px`, backgroundColor: strokeColor }}></div>
-                    <div className="absolute left-0 bottom-0 w-full" style={{ height: `${wallThickness}px`, backgroundColor: strokeColor }}></div>
-                    <div className="absolute left-0 top-0 h-full" style={{ width: `${wallThickness}px`, backgroundColor: strokeColor }}></div>
+                    <div className="absolute left-0 top-0 w-full"
+                         style={{height: `${wallThickness}px`, backgroundColor: strokeColor}}></div>
+                    <div className="absolute left-0 bottom-0 w-full"
+                         style={{height: `${wallThickness}px`, backgroundColor: strokeColor}}></div>
+                    <div className="absolute left-0 top-0 h-full"
+                         style={{width: `${wallThickness}px`, backgroundColor: strokeColor}}></div>
                     <div
                         className="absolute bg-blue-400"
                         style={{

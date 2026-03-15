@@ -1,16 +1,16 @@
-import { open } from '@tauri-apps/plugin-dialog';
+import {open} from '@tauri-apps/plugin-dialog';
 
 interface OpenFileDialogProps {
     onClose: () => void;
     onOpen: (filePath: string) => void; // Simplified: only takes the path
 }
 
-const OpenFileDialog = ({ onClose, onOpen }: OpenFileDialogProps) => {
+const OpenFileDialog = ({onClose, onOpen}: OpenFileDialogProps) => {
     const handleBrowse = async () => {
         const selected = await open({
             multiple: false,
             title: 'Open File',
-            filters: [{ name: 'JSON Files', extensions: ['json'] }]
+            filters: [{name: 'JSON Files', extensions: ['json']}]
         });
 
         if (selected && typeof selected === 'string') {

@@ -1,4 +1,4 @@
-import { Grid} from '../types';
+import {Grid} from '../types';
 import {
     applySafePumpVacuum,
     applyUnsafeVacuum,
@@ -36,7 +36,7 @@ const getConnectedTiles = (
     const tile = grid[startRow]?.[startCol];
     if (!tile || !tile.component) return [];
 
-    const connected: { row: number; col: number }[] = [{ row: startRow, col: startCol }];
+    const connected: { row: number; col: number }[] = [{row: startRow, col: startCol}];
 
     // Check all four directions
     if (tile.connections.UP && startRow > 0) {
@@ -73,7 +73,7 @@ const getConnectedTiles = (
 const hasOpenVentingValve = (
     grid: Grid,
     connectedTiles: { row: number; col: number }[]
-): boolean => connectedTiles.some(({ row, col }) => {
+): boolean => connectedTiles.some(({row, col}) => {
     const tile = grid[row][col];
     return tile.component?.id === 'venting-valve' && tile.state.control === 'open';
 });
@@ -81,7 +81,7 @@ const hasOpenVentingValve = (
 const hasActivePump = (
     grid: Grid,
     connectedTiles: { row: number; col: number }[]
-): boolean => connectedTiles.some(({ row, col }) => {
+): boolean => connectedTiles.some(({row, col}) => {
     const tile = grid[row][col];
     return PUMP_COMPONENT_IDS.includes(tile.component?.id || '') && tile.state.control === 'on';
 });
@@ -93,14 +93,14 @@ export const activatePump = (
 ): SimulationResult => {
     const newGrid = grid.map(r => r.map(t => ({
         ...t,
-        connections: { ...t.connections },
-        state: { ...t.state }
+        connections: {...t.connections},
+        state: {...t.state}
     })));
 
     const tile = newGrid[row][col];
 
     if (!PUMP_COMPONENT_IDS.includes(tile.component?.id || '')) {
-        return { updatedGrid: grid, errors: []};
+        return {updatedGrid: grid, errors: []};
     }
 
     const connectedTiles = getConnectedTiles(newGrid, row, col);
@@ -109,12 +109,12 @@ export const activatePump = (
 
     if (hasOpenVentingValve(newGrid, connectedTiles)) {
         applyUnsafeVacuum(newGrid, connectedTiles);
-        return { updatedGrid: newGrid, errors: [] };
+        return {updatedGrid: newGrid, errors: []};
     }
 
     applySafePumpVacuum(newGrid, connectedTiles, tile.component?.id);
 
-    return { updatedGrid: newGrid, errors: [] };
+    return {updatedGrid: newGrid, errors: []};
 };
 
 export const deactivatePump = (
@@ -124,13 +124,13 @@ export const deactivatePump = (
 ): SimulationResult => {
     const newGrid = grid.map(r => r.map(t => ({
         ...t,
-        connections: { ...t.connections },
-        state: { ...t.state }
+        connections: {...t.connections},
+        state: {...t.state}
     })));
 
     newGrid[row][col].state.control = 'off';
 
-    return { updatedGrid: newGrid, errors: [] };
+    return {updatedGrid: newGrid, errors: []};
 };
 
 export const openVentingValve = (
@@ -140,14 +140,14 @@ export const openVentingValve = (
 ): SimulationResult => {
     const newGrid = grid.map(r => r.map(t => ({
         ...t,
-        connections: { ...t.connections },
-        state: { ...t.state }
+        connections: {...t.connections},
+        state: {...t.state}
     })));
 
     const tile = newGrid[row][col];
 
     if (tile.component?.id !== 'venting-valve') {
-        return { updatedGrid: grid, errors: [] };
+        return {updatedGrid: grid, errors: []};
     }
 
     const connectedTiles = getConnectedTiles(newGrid, row, col);
@@ -156,12 +156,12 @@ export const openVentingValve = (
 
     if (hasActivePump(newGrid, connectedTiles)) {
         applyUnsafeVacuum(newGrid, connectedTiles);
-        return { updatedGrid: newGrid, errors: [] };
+        return {updatedGrid: newGrid, errors: []};
     }
 
     applyVentingVacuum(newGrid, connectedTiles);
 
-    return { updatedGrid: newGrid, errors: [] };
+    return {updatedGrid: newGrid, errors: []};
 };
 
 export const closeVentingValve = (
@@ -171,13 +171,13 @@ export const closeVentingValve = (
 ): SimulationResult => {
     const newGrid = grid.map(r => r.map(t => ({
         ...t,
-        connections: { ...t.connections },
-        state: { ...t.state }
+        connections: {...t.connections},
+        state: {...t.state}
     })));
 
     newGrid[row][col].state.control = 'closed';
 
-    return { updatedGrid: newGrid, errors: [] };
+    return {updatedGrid: newGrid, errors: []};
 };
 
 export const validateGrid = (grid: Grid): SimulationError[] => {
@@ -192,13 +192,13 @@ export const validateGrid = (grid: Grid): SimulationError[] => {
             if (visitedSystems.has(key)) return;
 
             const connectedTiles = getConnectedTiles(grid, rowIndex, colIndex);
-            connectedTiles.forEach(({ row: r, col: c }) => visitedSystems.add(`${r},${c}`));
+            connectedTiles.forEach(({row: r, col: c}) => visitedSystems.add(`${r},${c}`));
 
             if (hasOpenVentingValve(grid, connectedTiles) && hasActivePump(grid, connectedTiles)) {
-                connectedTiles.forEach(({ row: r, col: c }) => {
+                connectedTiles.forEach(({row: r, col: c}) => {
                     const connectedTile = grid[r][c];
                     if (PUMP_COMPONENT_IDS.includes(connectedTile.component?.id || '') && connectedTile.state.control === 'on') {
-                        errors.push({ row: r, col: c, message: PUMP_DAMAGE_MESSAGE });
+                        errors.push({row: r, col: c, message: PUMP_DAMAGE_MESSAGE});
                     }
                 });
             }
