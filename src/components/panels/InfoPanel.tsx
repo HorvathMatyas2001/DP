@@ -3,6 +3,7 @@ import {Tile, TilePosition} from '../../types';
 import {getConnectionCount} from '../../utils/connectionHelpers';
 import {getTileErrors, ValidationErrorMap} from '../../utils/validationHelpers';
 import {getVacuumDisplay} from '../../utils/componentStateHelpers';
+import {isValve} from '../../utils/componentMetadata';
 
 interface InfoPanelProps {
     selectedTile: TilePosition | null;
@@ -102,7 +103,7 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
                                 className="w-full px-3 py-2 rounded-lg border border-gray-200 hover:bg-blue-50 hover:border-blue-300 transition-all flex flex-wrap justify-between items-center gap-2"
                             >
                                 <span className="text-xs font-medium text-gray-600">
-                                    {['valve', 'venting-valve'].includes(component.id) ? 'Valve:' : 'Power:'}
+                                    {isValve(component.id) ? 'Valve:' : 'Power:'}
                                 </span>
                                 <span
                                     className="text-[10px] font-bold px-2 py-0.5 rounded text-white"

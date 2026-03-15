@@ -2,6 +2,7 @@ import {writeTextFile, readTextFile} from '@tauri-apps/plugin-fs';
 import {Grid} from '../types';
 import {COMPONENTS} from '../utils/constants';
 import {getDefaultControlState} from '../utils/componentStateHelpers';
+import {normalizeControlStateForComponent} from '../utils/componentMetadata';
 import {VACUUM_STATES} from './simulation/vacuumPolicy';
 import type {VacuumState} from './simulation/vacuumPolicy';
 
@@ -20,18 +21,6 @@ export interface BoardData {
         };
     }[][];
 }
-
-const normalizeControlState = (
-    componentId: string | null,
-    control: 'on' | 'off' | 'open' | 'closed' | undefined
-): 'on' | 'off' | 'open' | 'closed' => {
-    // Ensure valves use open/closed terminology
-    if (componentId && ['valve', 'venting-valve'].includes(componentId)) {
-        return control === 'open' ? 'open' : 'closed';
-    }
-    // Default to on/off for pumps/stands
-    return control === 'on' ? 'on' : 'off';
-};
 
 export const saveGridToFile = async (grid: Grid, filePath: string): Promise<void> => {
     const boardData: BoardData = {
@@ -88,7 +77,7 @@ export const loadGridFromFile = async (filePath: string): Promise<{
                 state: {
                     vacuum: tileData.state?.vacuum || VACUUM_STATES.AIR,
                     control: component
-                        ? normalizeControlState(component.id, tileData.state?.control)
+                        ? normalizeControlStateForComponent(component.id, tileData.state?.control)
                         : getDefaultControlState(component)
                 }
             };

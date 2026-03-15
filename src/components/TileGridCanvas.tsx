@@ -18,7 +18,7 @@ import {getTileLabel, getVacuumDisplay} from '../utils/componentStateHelpers';
 import {createValidationErrorMap, getTileStatus} from '../utils/validationHelpers';
 import {validateGrid} from '../services/simulationService';
 
-const CONTROL_COMPONENT_IDS = ['pumping-stand', 'hv-pump', 'fore-vacuum', 'valve', 'venting-valve'];
+import {isControllable} from '../utils/componentMetadata';
 
 const TileGridCanvas = () => {
     const containerRef = useRef<HTMLDivElement>(null);
@@ -263,7 +263,7 @@ const TileGridCanvas = () => {
                                                             </div>
                                                         )}
 
-                                                        {controlLayout.showControlBadge && CONTROL_COMPONENT_IDS.includes(tile.component.id) && (
+                                                        {controlLayout.showControlBadge && isControllable(tile.component.id) && (
                                                             <button
                                                                 onClick={(e) => handleControlClick(rowIndex, colIndex, e)}
                                                                 className="rounded font-bold border border-black text-white flex items-center justify-center"

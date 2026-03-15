@@ -1,10 +1,11 @@
-import { useCallback, useState } from 'react';
+import {useCallback, useState} from 'react';
 import {Grid, GridSize, Tile, Component, TilePosition} from '../types';
 import {createEmptyGrid, createEmptyTile} from '../utils/gridHelpers';
 import {disconnectTile as disconnectTileHelper, connectTiles as connectTilesHelper} from '../utils/connectionHelpers';
 import {activatePump, deactivatePump, openVentingValve, closeVentingValve} from '../services/simulationService';
 import {VACUUM_STATES} from '../services/simulation/vacuumPolicy';
 import {getDefaultControlState} from '../utils/componentStateHelpers';
+import {isPump, isValve, isVentingValve} from '../utils/componentMetadata';
 
 export const useGrid = (initialRows: number = 8, initialCols: number = 8) => {
     const [gridSize, setGridSize] = useState<GridSize>({rows: initialRows, cols: initialCols});
@@ -152,7 +153,7 @@ export const useGrid = (initialRows: number = 8, initialCols: number = 8) => {
         const componentId = tile.component.id;
 
         // Handle pumps
-        if (['pumping-stand', 'hv-pump', 'fore-vacuum'].includes(componentId)) {
+        if (isPump(componentId)) {
             if (tile.state.control === 'off') {
                 // Activating pump
                 const result = activatePump(grid, row, col);
@@ -166,23 +167,19 @@ export const useGrid = (initialRows: number = 8, initialCols: number = 8) => {
             }
         }
 
-        // Handle venting valve
-        if (componentId === 'venting-valve') {
-            if (tile.state.control === 'closed') {
-                // Opening venting valve
-                const result = openVentingValve(grid, row, col);
-                setGrid(result.updatedGrid);
-                return true;
-            } else {
-                // Closing venting valve
+        // Handle valves
+        if (isValve(componentId)) {
+            if (isVentingValve(componentId)) {
+                if (tile.state.control === 'closed') {
+                    const result = openVentingValve(grid, row, col);
+                    setGrid(result.updatedGrid);
+                    return true;
+                }
                 const result = closeVentingValve(grid, row, col);
                 setGrid(result.updatedGrid);
                 return true;
             }
-        }
 
-        // Handle regular valves (no simulation, just toggle)
-        if (componentId === 'valve') {
             updateTileState(row, col, {
                 control: tile.state.control === 'open' ? 'closed' : 'open'
             });

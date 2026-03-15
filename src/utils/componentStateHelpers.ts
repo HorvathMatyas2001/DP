@@ -1,7 +1,6 @@
 import {Component, ComponentState} from '../types';
 import {VACUUM_STATES} from '../services/simulation/vacuumPolicy';
-
-const CLOSED_BY_DEFAULT = new Set(['valve', 'venting-valve']);
+import {getDefaultControlStateForComponent} from './componentMetadata';
 
 const TILE_LABELS: Record<string, string> = {
     'fore-vacuum': 'F.P',
@@ -21,13 +20,9 @@ const VACUUM_STYLE: Record<ComponentState['vacuum'], { label: string; color: str
     [VACUUM_STATES.Undefined]: {label: 'Undefined', color: '#f59e0b', textColor: '#111827'}
 };
 
-export const getDefaultControlState = (component: Component | null): ComponentState['control'] => {
-    if (!component) {
-        return 'closed';
-    }
-
-    return CLOSED_BY_DEFAULT.has(component.id) ? 'closed' : 'off';
-};
+export const getDefaultControlState = (component: Component | null): ComponentState['control'] => (
+    getDefaultControlStateForComponent(component?.id)
+);
 
 export const getTileLabel = (component: Component, useShortLabel = true): string => {
     if (!useShortLabel) {

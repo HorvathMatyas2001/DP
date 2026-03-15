@@ -4,6 +4,7 @@ import {
     applyUnsafeVacuum,
     applyVentingVacuum
 } from './simulation/vacuumPolicy';
+import {isPump, isVentingValve} from '../utils/componentMetadata';
 
 export interface SimulationError {
     row: number;
@@ -16,7 +17,6 @@ export interface SimulationResult {
     errors: SimulationError[];
 }
 
-const PUMP_COMPONENT_IDS = ['pumping-stand', 'hv-pump', 'fore-vacuum'];
 const PUMP_DAMAGE_MESSAGE = 'Pump may be damaged while running with opened venting valve';
 
 /**
@@ -75,7 +75,7 @@ const hasOpenVentingValve = (
     connectedTiles: { row: number; col: number }[]
 ): boolean => connectedTiles.some(({row, col}) => {
     const tile = grid[row][col];
-    return tile.component?.id === 'venting-valve' && tile.state.control === 'open';
+    return isVentingValve(tile.component?.id) && tile.state.control === 'open';
 });
 
 const hasActivePump = (
@@ -83,7 +83,7 @@ const hasActivePump = (
     connectedTiles: { row: number; col: number }[]
 ): boolean => connectedTiles.some(({row, col}) => {
     const tile = grid[row][col];
-    return PUMP_COMPONENT_IDS.includes(tile.component?.id || '') && tile.state.control === 'on';
+    return isPump(tile.component?.id) && tile.state.control === 'on';
 });
 
 export const activatePump = (
@@ -99,7 +99,7 @@ export const activatePump = (
 
     const tile = newGrid[row][col];
 
-    if (!PUMP_COMPONENT_IDS.includes(tile.component?.id || '')) {
+    if (!isPump(tile.component?.id)) {
         return {updatedGrid: grid, errors: []};
     }
 
@@ -146,7 +146,7 @@ export const openVentingValve = (
 
     const tile = newGrid[row][col];
 
-    if (tile.component?.id !== 'venting-valve') {
+    if (!isVentingValve(tile.component?.id)) {
         return {updatedGrid: grid, errors: []};
     }
 
@@ -197,7 +197,7 @@ export const validateGrid = (grid: Grid): SimulationError[] => {
             if (hasOpenVentingValve(grid, connectedTiles) && hasActivePump(grid, connectedTiles)) {
                 connectedTiles.forEach(({row: r, col: c}) => {
                     const connectedTile = grid[r][c];
-                    if (PUMP_COMPONENT_IDS.includes(connectedTile.component?.id || '') && connectedTile.state.control === 'on') {
+                    if (isPump(connectedTile.component?.id) && connectedTile.state.control === 'on') {
                         errors.push({row: r, col: c, message: PUMP_DAMAGE_MESSAGE});
                     }
                 });
