@@ -3,7 +3,7 @@ import {Tile, TilePosition} from '../../types';
 import {getConnectionCount} from '../../utils/connectionHelpers';
 import {getTileErrors, ValidationErrorMap} from '../../utils/validationHelpers';
 import {getVacuumDisplay} from '../../utils/componentStateHelpers';
-import {isValve} from '../../utils/componentMetadata';
+import {isValve, isVentingValve} from '../../utils/componentMetadata';
 
 interface InfoPanelProps {
     selectedTile: TilePosition | null;
@@ -59,10 +59,12 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
                         </div>
 
                         <div className="flex flex-wrap justify-center gap-1 mt-auto">
-                            <div
-                                className="px-1.5 py-0.5 bg-white border border-black rounded text-[9px] lg:text-xs font-bold">
-                                {getVacuumDisplay(tile.state.vacuum).label}
-                            </div>
+                            {(!isValve(component.id) || isVentingValve(component.id)) && (
+                                <div
+                                    className="px-1.5 py-0.5 bg-white border border-black rounded text-[9px] lg:text-xs font-bold">
+                                    {getVacuumDisplay(tile.state.vacuum).label}
+                                </div>
+                            )}
                             {component.activeElement && (
                                 <div
                                     className="px-1.5 py-0.5 border border-black rounded text-[9px] lg:text-xs font-bold text-white"
@@ -89,13 +91,15 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
                 <div className="border-t pt-4">
                     <h3 className="font-bold text-xs uppercase tracking-wider text-gray-400 mb-3">Actions</h3>
                     <div className="space-y-2">
-                        <div
-                            className="w-full px-3 py-2 rounded-lg border border-gray-200 bg-gray-50 flex flex-wrap justify-between items-center gap-2">
-                            <span className="text-xs font-medium text-gray-600">Vacuum:</span>
-                            <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-gray-100 text-gray-800">
-                                {getVacuumDisplay(tile.state.vacuum).label}
-                            </span>
-                        </div>
+                        {(!isValve(component.id) || isVentingValve(component.id)) && (
+                            <div
+                                className="w-full px-3 py-2 rounded-lg border border-gray-200 bg-gray-50 flex flex-wrap justify-between items-center gap-2">
+                                <span className="text-xs font-medium text-gray-600">Vacuum:</span>
+                                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-gray-100 text-gray-800">
+                                    {getVacuumDisplay(tile.state.vacuum).label}
+                                </span>
+                            </div>
+                        )}
 
                         {component.activeElement && (
                             <button

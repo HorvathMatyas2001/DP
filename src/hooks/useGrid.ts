@@ -2,7 +2,13 @@ import {useCallback, useState} from 'react';
 import {Grid, GridSize, Tile, Component, TilePosition} from '../types';
 import {createEmptyGrid, createEmptyTile} from '../utils/gridHelpers';
 import {disconnectTile as disconnectTileHelper, connectTiles as connectTilesHelper} from '../utils/connectionHelpers';
-import {activatePump, deactivatePump, openVentingValve, closeVentingValve} from '../services/simulationService';
+import {
+    activatePump,
+    closeVentingValve,
+    deactivatePump,
+    openVentingValve,
+    recalculateSimulationState
+} from '../services/simulationService';
 import {VACUUM_STATES} from '../services/simulation/vacuumPolicy';
 import {getDefaultControlState} from '../utils/componentStateHelpers';
 import {isPump, isValve, isVentingValve} from '../utils/componentMetadata';
@@ -12,6 +18,7 @@ export const useGrid = (initialRows: number = 8, initialCols: number = 8) => {
     const [grid, setGrid] = useState<Grid>(createEmptyGrid(initialRows, initialCols));
     const [dragStart, setDragStart] = useState<TilePosition | null>(null);
     const [isDragging, setIsDragging] = useState(false);
+    const [lastControlChange, setLastControlChange] = useState<TilePosition | null>(null);
 
     const clearGrid = useCallback(() => {
         setGrid(createEmptyGrid(gridSize.rows, gridSize.cols));
@@ -39,14 +46,16 @@ export const useGrid = (initialRows: number = 8, initialCols: number = 8) => {
         disconnectTileHelper(row, col, newGrid, gridSize);
         newGrid[row][col].component = component;
         newGrid[row][col].state = {vacuum: VACUUM_STATES.AIR, control: getDefaultControlState(component)};
-        setGrid(newGrid);
+        setGrid(recalculateSimulationState(newGrid));
+        setLastControlChange(null);
         return true;
     }, [grid, gridSize, cloneTileForMutation]);
 
     const toggleConnection = useCallback((startRow: number, startCol: number, endRow: number, endCol: number) => {
         const newGrid = connectTilesHelper(startRow, startCol, endRow, endCol, grid);
         if (newGrid) {
-            setGrid(newGrid);
+            setGrid(recalculateSimulationState(newGrid));
+            setLastControlChange(null);
             return true;
         }
         return false;
@@ -158,11 +167,13 @@ export const useGrid = (initialRows: number = 8, initialCols: number = 8) => {
                 // Activating pump
                 const result = activatePump(grid, row, col);
                 setGrid(result.updatedGrid);
+                setLastControlChange({row, col});
                 return true;
             } else {
                 // Deactivating pump
                 const result = deactivatePump(grid, row, col);
                 setGrid(result.updatedGrid);
+                setLastControlChange({row, col});
                 return true;
             }
         }
@@ -173,21 +184,24 @@ export const useGrid = (initialRows: number = 8, initialCols: number = 8) => {
                 if (tile.state.control === 'closed') {
                     const result = openVentingValve(grid, row, col);
                     setGrid(result.updatedGrid);
+                    setLastControlChange({row, col});
                     return true;
                 }
                 const result = closeVentingValve(grid, row, col);
                 setGrid(result.updatedGrid);
+                setLastControlChange({row, col});
                 return true;
             }
 
-            updateTileState(row, col, {
-                control: tile.state.control === 'open' ? 'closed' : 'open'
-            });
+            const newGrid = grid.map(rowTiles => rowTiles.map(cloneTileForMutation));
+            newGrid[row][col].state.control = tile.state.control === 'open' ? 'closed' : 'open';
+            setGrid(recalculateSimulationState(newGrid));
+            setLastControlChange({row, col});
             return true;
         }
 
         return false;
-    }, [grid, updateTileState]);
+    }, [grid, cloneTileForMutation]);
 
     return {
         grid,
@@ -211,6 +225,7 @@ export const useGrid = (initialRows: number = 8, initialCols: number = 8) => {
         setDragStart,
         isDragging,
         setIsDragging,
+        lastControlChange,
         toggleControl
     };
 };

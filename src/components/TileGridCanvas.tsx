@@ -12,13 +12,66 @@ import {useFileOperations} from '../hooks/useFileOperations';
 import {useTileLayout} from '../hooks/useTileLayout';
 import {useGridInteractions} from '../hooks/useGridInteractions';
 import {useTileGridFileController} from '../hooks/useTileGridFileController';
-import {Component, TilePosition} from '../types';
+import {Component, ComponentState, Tile, TilePosition} from '../types';
 import {COMPONENTS, CANVAS_CONFIG} from '../utils/constants';
 import {getTileLabel, getVacuumDisplay} from '../utils/componentStateHelpers';
 import {createValidationErrorMap, getTileStatus} from '../utils/validationHelpers';
-import {validateGrid} from '../services/simulationService';
+import {getControlFlickerTiles, validateGrid} from '../services/simulationService';
+import {VACUUM_STATES} from '../services/simulation/vacuumPolicy';
+import {isControllable, isValve, isVentingValve} from '../utils/componentMetadata';
 
-import {isControllable} from '../utils/componentMetadata';
+type Direction = 'UP' | 'DOWN' | 'LEFT' | 'RIGHT';
+
+const DIRECTION_ORDER: Direction[] = ['LEFT', 'RIGHT', 'UP', 'DOWN'];
+
+const getNeighborPosition = (row: number, col: number, direction: Direction): { row: number; col: number } => {
+    if (direction === 'UP') return {row: row - 1, col};
+    if (direction === 'DOWN') return {row: row + 1, col};
+    if (direction === 'LEFT') return {row, col: col - 1};
+    return {row, col: col + 1};
+};
+
+const getOppositeDirection = (direction: Direction): Direction => {
+    if (direction === 'UP') return 'DOWN';
+    if (direction === 'DOWN') return 'UP';
+    if (direction === 'LEFT') return 'RIGHT';
+    return 'LEFT';
+};
+
+const getValveSideVacuum = (
+    grid: Tile[][],
+    row: number,
+    col: number,
+    direction: Direction
+): ComponentState['vacuum'] => {
+    const {row: neighborRow, col: neighborCol} = getNeighborPosition(row, col, direction);
+    const neighborTile = grid[neighborRow]?.[neighborCol];
+
+    if (!neighborTile?.component) {
+        return VACUUM_STATES.Undefined;
+    }
+
+    if (!neighborTile.connections[getOppositeDirection(direction)]) {
+        return VACUUM_STATES.Undefined;
+    }
+
+    return neighborTile.state.vacuum;
+};
+
+const getValveSegments = (grid: Tile[][], tile: Tile, row: number, col: number): { direction: Direction; vacuum: ComponentState['vacuum'] }[] => {
+    const connectedDirections = DIRECTION_ORDER.filter((direction) => tile.connections[direction]);
+    return connectedDirections.slice(0, 2).map((direction) => ({
+        direction,
+        vacuum: getValveSideVacuum(grid, row, col, direction)
+    }));
+};
+
+
+const getValveSplitAxis = (segments: { direction: Direction; vacuum: ComponentState['vacuum'] }[]): 'horizontal' | 'vertical' => {
+    const directions = segments.map(({direction}) => direction);
+    const isVertical = directions.every((direction) => direction === 'UP' || direction === 'DOWN');
+    return isVertical ? 'vertical' : 'horizontal';
+};
 
 const TileGridCanvas = () => {
     const containerRef = useRef<HTMLDivElement>(null);
@@ -35,6 +88,9 @@ const TileGridCanvas = () => {
 
     const gridErrors = useMemo(() => validateGrid(gridHook.grid), [gridHook.grid]);
     const errorLookup = useMemo(() => createValidationErrorMap(gridErrors), [gridErrors]);
+    const controlFlickerKeySet = useMemo(() => new Set(
+        getControlFlickerTiles(gridHook.grid, gridHook.lastControlChange).map(({row, col}) => `${row},${col}`)
+    ), [gridHook.grid, gridHook.lastControlChange]);
     const layout = useTileLayout(containerDim, gridHook.gridSize);
 
     const {
@@ -189,6 +245,13 @@ const TileGridCanvas = () => {
                                         : 0;
 
                                     const vacuumDisplay = getVacuumDisplay(tile.state.vacuum);
+                                    const isRegularValve = tile.component?.id === 'valve';
+                                    const valveSegments = isRegularValve
+                                        ? getValveSegments(gridHook.grid, tile, rowIndex, colIndex)
+                                        : [];
+                                    const showValveSplitBadge = layout.showVacuumBadge && isRegularValve && valveSegments.length === 2;
+                                    const showVacuumBadgeForTile = layout.showVacuumBadge && (!isValve(tile.component?.id) || isVentingValve(tile.component?.id));
+                                    const isControlFlickering = controlFlickerKeySet.has(`${rowIndex},${colIndex}`);
 
                                     return (
                                         <div
@@ -237,7 +300,40 @@ const TileGridCanvas = () => {
                                                         className="w-full flex items-end justify-between gap-1 z-30 mt-auto"
                                                         style={controlsContainerStyle}
                                                     >
-                                                        {layout.showVacuumBadge && (
+                                                        {showValveSplitBadge && (
+                                                            <div
+                                                                className="rounded font-bold border border-black text-center flex-1 overflow-hidden"
+                                                                style={{
+                                                                    minHeight: `${layout.controlMinHeight}px`,
+                                                                    display: 'flex',
+                                                                    flexDirection: getValveSplitAxis(valveSegments) === 'vertical' ? 'column' : 'row',
+                                                                    overflow: 'hidden'
+                                                                }}
+                                                            >
+                                                                {valveSegments.map(({direction, vacuum}, index) => {
+                                                                    const sideDisplay = getVacuumDisplay(vacuum);
+                                                                    const splitAxis = getValveSplitAxis(valveSegments);
+                                                                    return (
+                                                                        <div
+                                                                            key={`${direction}-${vacuum}`}
+                                                                            className="flex-1 flex items-center justify-center"
+                                                                            style={{
+                                                                                fontSize: `${Math.max(6, Math.floor(layout.baseScale * 0.09))}px`,
+                                                                                backgroundColor: sideDisplay.color,
+                                                                                color: sideDisplay.textColor,
+                                                                                borderTop: splitAxis === 'vertical' && index > 0 ? '1px solid #111827' : 'none',
+                                                                                borderLeft: splitAxis === 'horizontal' && index > 0 ? '1px solid #111827' : 'none'
+                                                                            }}
+                                                                            title={`${direction}: ${sideDisplay.label}`}
+                                                                        >
+                                                                            {layout.showVacuumText ? sideDisplay.label : ''}
+                                                                        </div>
+                                                                    );
+                                                                })}
+                                                            </div>
+                                                        )}
+
+                                                        {showVacuumBadgeForTile && (
                                                             <div
                                                                 className="px-1.5 py-0.5 rounded font-bold border border-black text-center flex-1 overflow-hidden"
                                                                 style={{
@@ -266,7 +362,7 @@ const TileGridCanvas = () => {
                                                         {controlLayout.showControlBadge && isControllable(tile.component.id) && (
                                                             <button
                                                                 onClick={(e) => handleControlClick(rowIndex, colIndex, e)}
-                                                                className="rounded font-bold border border-black text-white flex items-center justify-center"
+                                                                className={`rounded font-bold border border-black text-white flex items-center justify-center ${isControlFlickering ? 'control-flicker' : ''}`}
                                                                 style={{
                                                                     fontSize: `${layout.controlFontSize}px`,
                                                                     minHeight: `${layout.controlMinHeight}px`,
