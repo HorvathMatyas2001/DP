@@ -19,9 +19,10 @@ export interface SimulationResult {
 }
 
 const PUMP_DAMAGE_MESSAGE = 'Pump may be damaged while running with opened venting valve';
-type TilePosition = { row: number; col: number };
 
+type TilePosition = { row: number; col: number };
 type FlowMode = 'pump' | 'vent';
+type Direction = 'UP' | 'DOWN' | 'LEFT' | 'RIGHT';
 
 const VACUUM_PERSISTENCE_PRIORITY: Record<(typeof VACUUM_STATES)[keyof typeof VACUUM_STATES], number> = {
     [VACUUM_STATES.AIR]: 0,
@@ -51,6 +52,38 @@ const applyPersistentVacuum = (grid: Grid, connectedTiles: TilePosition[]) => {
     });
 };
 
+const DIRECTION_MAP: Record<Direction, { rowOffset: number; colOffset: number; opposite: Direction }> = {
+    UP: {rowOffset: -1, colOffset: 0, opposite: 'DOWN'},
+    DOWN: {rowOffset: 1, colOffset: 0, opposite: 'UP'},
+    LEFT: {rowOffset: 0, colOffset: -1, opposite: 'RIGHT'},
+    RIGHT: {rowOffset: 0, colOffset: 1, opposite: 'LEFT'}
+};
+
+const createTileKey = ({row, col}: TilePosition): string => `${row},${col}`;
+
+const getConnectedNeighbors = (grid: Grid, row: number, col: number): TilePosition[] => {
+    const tile = grid[row]?.[col];
+
+    if (!tile?.component) {
+        return [];
+    }
+
+    return (Object.keys(DIRECTION_MAP) as Direction[])
+        .filter((direction) => tile.connections[direction])
+        .map((direction) => {
+            const {rowOffset, colOffset, opposite} = DIRECTION_MAP[direction];
+            const neighborRow = row + rowOffset;
+            const neighborCol = col + colOffset;
+            const neighborTile = grid[neighborRow]?.[neighborCol];
+
+            if (!neighborTile?.component || !neighborTile.connections[opposite]) {
+                return null;
+            }
+
+            return {row: neighborRow, col: neighborCol};
+        })
+        .filter((neighbor): neighbor is TilePosition => Boolean(neighbor));
+};
 
 const cloneGridForSimulation = (grid: Grid): Grid => grid.map(r => r.map(t => ({
     ...t,
@@ -128,6 +161,92 @@ const getConnectedTiles = (
         }
     }
     return connected;
+};
+
+const getConnectedTilesExcluding = (
+    grid: Grid,
+    startRow: number,
+    startCol: number,
+    blockedKey: string,
+    visited: Set<string> = new Set(),
+    mode: FlowMode = 'pump'
+): TilePosition[] => {
+    const key = `${startRow},${startCol}`;
+
+    if (key === blockedKey || visited.has(key)) {
+        return [];
+    }
+
+    visited.add(key);
+
+    if (!isTilePassable(grid, startRow, startCol, mode)) {
+        return [];
+    }
+
+    const tile = grid[startRow][startCol];
+    const connected: TilePosition[] = [{row: startRow, col: startCol}];
+
+    (Object.keys(DIRECTION_MAP) as Direction[]).forEach((direction) => {
+        const {rowOffset, colOffset, opposite} = DIRECTION_MAP[direction];
+        const nextRow = startRow + rowOffset;
+        const nextCol = startCol + colOffset;
+
+        if (!tile.connections[direction]) {
+            return;
+        }
+
+        const nextTile = grid[nextRow]?.[nextCol];
+
+        if (!nextTile?.connections[opposite] || !isTilePassable(grid, nextRow, nextCol, mode)) {
+            return;
+        }
+
+        connected.push(...getConnectedTilesExcluding(grid, nextRow, nextCol, blockedKey, visited, mode));
+    });
+
+    return connected;
+};
+
+const isBridgeValveHazard = (grid: Grid, row: number, col: number): boolean => {
+    const tile = grid[row]?.[col];
+
+    if (!tile?.component || !isValve(tile.component.id) || isVentingValve(tile.component.id) || tile.state.control !== 'open') {
+        return false;
+    }
+
+    const blockedKey = `${row},${col}`;
+    const neighbors = getConnectedNeighbors(grid, row, col);
+
+    if (neighbors.length < 2) {
+        return false;
+    }
+
+    const componentVisited = new Set<string>();
+    const sideStates: { hasPump: boolean; hasOpenVent: boolean }[] = [];
+
+    neighbors.forEach((neighbor) => {
+        const neighborKey = createTileKey(neighbor);
+        if (componentVisited.has(neighborKey) || !isTilePassable(grid, neighbor.row, neighbor.col, 'pump')) {
+            return;
+        }
+
+        const sideTiles = getConnectedTilesExcluding(grid, neighbor.row, neighbor.col, blockedKey, componentVisited, 'pump');
+
+        if (sideTiles.length === 0) {
+            return;
+        }
+
+        sideStates.push({
+            hasPump: hasActivePump(grid, sideTiles),
+            hasOpenVent: hasOpenVentingValve(grid, sideTiles)
+        });
+    });
+
+    if (sideStates.length < 2) {
+        return false;
+    }
+
+    return sideStates.some((state) => state.hasPump) && sideStates.some((state) => state.hasOpenVent);
 };
 
 const hasOpenVentingValve = (
@@ -282,6 +401,10 @@ export const getControlFlickerTiles = (grid: Grid, lastControlChange: TilePositi
         return hasActivePump(grid, connectedTiles) ? [lastControlChange] : [];
     }
 
+    if (isValve(tile.component.id) && !isVentingValve(tile.component.id) && tile.state.control === 'open') {
+        return isBridgeValveHazard(grid, lastControlChange.row, lastControlChange.col) ? [lastControlChange] : [];
+    }
+
     return [];
 };
 
@@ -302,6 +425,7 @@ export const validateGrid = (grid: Grid): SimulationError[] => {
             if (hasOpenVentingValve(grid, connectedTiles) && hasActivePump(grid, connectedTiles)) {
                 connectedTiles.forEach(({row: r, col: c}) => {
                     const connectedTile = grid[r][c];
+
                     if (isPump(connectedTile.component?.id) && connectedTile.state.control === 'on') {
                         errors.push({row: r, col: c, message: PUMP_DAMAGE_MESSAGE});
                     }
