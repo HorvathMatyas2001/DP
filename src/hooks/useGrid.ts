@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import { useCallback, useState } from 'react';
 import {Grid, GridSize, Tile, Component, TilePosition} from '../types';
 import {createEmptyGrid, createEmptyTile} from '../utils/gridHelpers';
 import {disconnectTile as disconnectTileHelper, connectTiles as connectTilesHelper} from '../utils/connectionHelpers';
@@ -12,22 +12,22 @@ export const useGrid = (initialRows: number = 8, initialCols: number = 8) => {
     const [dragStart, setDragStart] = useState<TilePosition | null>(null);
     const [isDragging, setIsDragging] = useState(false);
 
-    const clearGrid = () => {
+    const clearGrid = useCallback(() => {
         setGrid(createEmptyGrid(gridSize.rows, gridSize.cols));
-    };
+    }, [gridSize.rows, gridSize.cols]);
 
-    const resetGrid = (rows: number, cols: number) => {
+    const resetGrid = useCallback((rows: number, cols: number) => {
         setGridSize({rows, cols});
         setGrid(createEmptyGrid(rows, cols));
-    };
+    }, []);
 
-    const cloneTileForMutation = (tile: Tile): Tile => ({
+    const cloneTileForMutation = useCallback((tile: Tile): Tile => ({
         ...tile,
         connections: {...tile.connections},
         state: {...tile.state}
-    });
+    }), []);
 
-    const placeComponent = (row: number, col: number, component: Component | null) => {
+    const placeComponent = useCallback((row: number, col: number, component: Component | null) => {
         const newGrid = grid.map(rowTiles => rowTiles.map(cloneTileForMutation));
 
         // Check if trying to place the same component
@@ -40,48 +40,48 @@ export const useGrid = (initialRows: number = 8, initialCols: number = 8) => {
         newGrid[row][col].state = {vacuum: VACUUM_STATES.AIR, control: getDefaultControlState(component)};
         setGrid(newGrid);
         return true;
-    };
+    }, [grid, gridSize, cloneTileForMutation]);
 
-    const toggleConnection = (startRow: number, startCol: number, endRow: number, endCol: number) => {
+    const toggleConnection = useCallback((startRow: number, startCol: number, endRow: number, endCol: number) => {
         const newGrid = connectTilesHelper(startRow, startCol, endRow, endCol, grid);
         if (newGrid) {
             setGrid(newGrid);
             return true;
         }
         return false;
-    };
+    }, [grid]);
 
-    const updateTileState = (row: number, col: number, updates: Partial<Tile['state']>) => {
+    const updateTileState = useCallback((row: number, col: number, updates: Partial<Tile['state']>) => {
         const newGrid = grid.map(rowTiles => rowTiles.map(cloneTileForMutation));
         newGrid[row][col].state = {...newGrid[row][col].state, ...updates};
         setGrid(newGrid);
-    };
+    }, [grid, cloneTileForMutation]);
 
-    const addColumnLeft = () => {
+    const addColumnLeft = useCallback(() => {
         const newGrid = grid.map(row => [createEmptyTile(), ...row]);
         setGrid(newGrid);
         setGridSize({rows: gridSize.rows, cols: gridSize.cols + 1});
-    };
+    }, [grid, gridSize.rows, gridSize.cols]);
 
-    const addColumnRight = () => {
+    const addColumnRight = useCallback(() => {
         const newGrid = grid.map(row => [...row, createEmptyTile()]);
         setGrid(newGrid);
         setGridSize({rows: gridSize.rows, cols: gridSize.cols + 1});
-    };
+    }, [grid, gridSize.rows, gridSize.cols]);
 
-    const addRowTop = () => {
+    const addRowTop = useCallback(() => {
         const newRow = Array(gridSize.cols).fill(null).map(createEmptyTile);
         setGrid([newRow, ...grid]);
         setGridSize({rows: gridSize.rows + 1, cols: gridSize.cols});
-    };
+    }, [grid, gridSize.rows, gridSize.cols]);
 
-    const addRowBottom = () => {
+    const addRowBottom = useCallback(() => {
         const newRow = Array(gridSize.cols).fill(null).map(createEmptyTile);
         setGrid([...grid, newRow]);
         setGridSize({rows: gridSize.rows + 1, cols: gridSize.cols});
-    };
+    }, [grid, gridSize.rows, gridSize.cols]);
 
-    const removeColumnLeft = () => {
+    const removeColumnLeft = useCallback(() => {
         if (gridSize.cols <= 1) return false;
 
         const newGrid = grid.map((rowTiles) => {
@@ -95,9 +95,9 @@ export const useGrid = (initialRows: number = 8, initialCols: number = 8) => {
         setGrid(newGrid);
         setGridSize({rows: gridSize.rows, cols: gridSize.cols - 1});
         return true;
-    };
+    }, [grid, gridSize.rows, gridSize.cols, cloneTileForMutation]);
 
-    const removeColumnRight = () => {
+    const removeColumnRight = useCallback(() => {
         if (gridSize.cols <= 1) return false;
 
         const newGrid = grid.map((rowTiles) => {
@@ -112,9 +112,9 @@ export const useGrid = (initialRows: number = 8, initialCols: number = 8) => {
         setGrid(newGrid);
         setGridSize({rows: gridSize.rows, cols: gridSize.cols - 1});
         return true;
-    };
+    }, [grid, gridSize.rows, gridSize.cols, cloneTileForMutation]);
 
-    const removeRowTop = () => {
+    const removeRowTop = useCallback(() => {
         if (gridSize.rows <= 1) return false;
 
         const newGrid = grid.map(rowTiles => rowTiles.map(cloneTileForMutation));
@@ -127,9 +127,9 @@ export const useGrid = (initialRows: number = 8, initialCols: number = 8) => {
         setGrid(newGrid.slice(1));
         setGridSize({rows: gridSize.rows - 1, cols: gridSize.cols});
         return true;
-    };
+    }, [grid, gridSize.rows, gridSize.cols, cloneTileForMutation]);
 
-    const removeRowBottom = () => {
+    const removeRowBottom = useCallback(() => {
         if (gridSize.rows <= 1) return false;
 
         const newGrid = grid.map(rowTiles => rowTiles.map(cloneTileForMutation));
@@ -143,9 +143,9 @@ export const useGrid = (initialRows: number = 8, initialCols: number = 8) => {
         setGrid(newGrid.slice(0, -1));
         setGridSize({rows: gridSize.rows - 1, cols: gridSize.cols});
         return true;
-    };
+    }, [grid, gridSize.rows, gridSize.cols, cloneTileForMutation]);
 
-    const toggleControl = (row: number, col: number): boolean => {
+    const toggleControl = useCallback((row: number, col: number): boolean => {
         const tile = grid[row][col];
         if (!tile.component) return false;
 
@@ -190,7 +190,7 @@ export const useGrid = (initialRows: number = 8, initialCols: number = 8) => {
         }
 
         return false;
-    };
+    }, [grid, updateTileState]);
 
     return {
         grid,

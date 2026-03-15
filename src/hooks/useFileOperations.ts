@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useCallback, useState} from 'react';
 import {saveGridToFile, loadGridFromFile} from '../services/fileService';
 import {Grid} from '../types';
 
@@ -6,7 +6,7 @@ export const useFileOperations = () => {
     const [currentFileName, setCurrentFileName] = useState<string>('');
     const [currentFilePath, setCurrentFilePath] = useState<string>('');
 
-    const saveFile = async (grid: Grid, filePath?: string): Promise<boolean> => {
+    const saveFile = useCallback(async (grid: Grid, filePath?: string): Promise<boolean> => {
         const pathToUse = filePath || currentFilePath;
 
         if (!pathToUse) {
@@ -24,9 +24,9 @@ export const useFileOperations = () => {
             alert('Failed to save board: ' + error);
             return false;
         }
-    };
+    }, [currentFilePath]);
 
-    const loadFile = async (filePath: string) => {
+    const loadFile = useCallback(async (filePath: string) => {
         try {
             const result = await loadGridFromFile(filePath);
 
@@ -43,12 +43,12 @@ export const useFileOperations = () => {
             console.error('Failed to load file:', error);
             throw error;
         }
-    };
+    }, []);
 
-    const createNewFile = (fileName: string, filePath: string) => {
+    const createNewFile = useCallback((fileName: string, filePath: string) => {
         setCurrentFileName(fileName);
         setCurrentFilePath(filePath);
-    };
+    }, []);
 
     return {
         currentFileName,

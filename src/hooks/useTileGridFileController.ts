@@ -18,37 +18,39 @@ export const useTileGridFileController = ({
                                               setShowOpenFileDialog,
                                               setSelectedComponent
                                           }: UseTileGridFileControllerParams) => {
+    const { createNewFile, saveFile, loadFile } = fileOps;
+    const { grid, setGrid, setGridSize, resetGrid } = gridHook;
     const handleCreateNewFile = useCallback((fileName: string, width: number, height: number, fullPath: string) => {
         console.log('Creating new file:', {fileName, width, height, path: fullPath});
-        fileOps.createNewFile(fileName, fullPath);
-        gridHook.resetGrid(height, width);
+        createNewFile(fileName, fullPath);
+        resetGrid(height, width);
         setSelectedComponent(undefined);
-    }, [fileOps, gridHook, setSelectedComponent]);
+    }, [createNewFile, resetGrid, setSelectedComponent]);
 
     const handleSave = useCallback(async () => {
-        await fileOps.saveFile(gridHook.grid);
-    }, [fileOps, gridHook.grid]);
+        await saveFile(grid);
+    }, [saveFile, grid]);
 
     const handleSaveAs = useCallback(async (filePath: string) => {
-        const success = await fileOps.saveFile(gridHook.grid, filePath);
+        const success = await saveFile(grid, filePath);
 
         if (success) {
             setShowSaveAsDialog(false);
         }
-    }, [fileOps, gridHook.grid, setShowSaveAsDialog]);
+    }, [saveFile, grid, setShowSaveAsDialog]);
 
     const handleOpen = useCallback(async (filePath: string) => {
         try {
-            const result = await fileOps.loadFile(filePath);
+            const result = await loadFile(filePath);
 
-            gridHook.setGrid(result.grid);
-            gridHook.setGridSize({rows: result.height, cols: result.width});
+            setGrid(result.grid);
+            setGridSize({ rows: result.height, cols: result.width });
             setShowOpenFileDialog(false);
         } catch (error) {
             console.error('Failed to load file:', error);
             alert('Could not load the file. Check the console for details.');
         }
-    }, [fileOps, gridHook, setShowOpenFileDialog]);
+    }, [loadFile, setGrid, setGridSize, setShowOpenFileDialog]);
 
     return {
         handleCreateNewFile,
