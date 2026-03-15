@@ -1,13 +1,11 @@
 import React from 'react';
-import {Grid, Tile, TilePosition} from '../../types';
-import { getConnectionCount } from '../../utils/connectionHelpers';
-import { getTileErrors } from '../../utils/validationHelpers';
-import { getVacuumDisplay } from '../../utils/componentStateHelpers';
+import { Tile, TilePosition } from '../../types';import { getConnectionCount } from '../../utils/connectionHelpers';
+import { getTileErrors, ValidationErrorMap } from '../../utils/validationHelpers';import { getVacuumDisplay } from '../../utils/componentStateHelpers';
 
 interface InfoPanelProps {
     selectedTile: TilePosition | null;
     tile: Tile | null;
-    grid: Grid;
+    validationErrors: ValidationErrorMap;
     onControlClick: (e: React.MouseEvent) => void;
     className?: string
 }
@@ -15,7 +13,7 @@ interface InfoPanelProps {
 const InfoPanel: React.FC<InfoPanelProps> = ({
                                                  selectedTile,
                                                  tile,
-                                                 grid,
+                                                 validationErrors,
                                                  onControlClick,
                                                  className
                                              }) => {
@@ -32,8 +30,7 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
 
     const component = tile.component;
     const connectionCount = getConnectionCount(tile);
-    //const status = getTileStatus(tile, selectedTile.row, selectedTile.col, grid);
-    const errors = getTileErrors(selectedTile.row, selectedTile.col, grid);
+    const errors = getTileErrors(selectedTile.row, selectedTile.col, validationErrors);
 
 
     return (

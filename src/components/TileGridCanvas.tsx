@@ -15,7 +15,7 @@ import { useTileGridFileController } from '../hooks/useTileGridFileController';
 import { Component, TilePosition } from '../types';
 import { COMPONENTS, CANVAS_CONFIG } from '../utils/constants';
 import { getTileLabel, getVacuumDisplay } from '../utils/componentStateHelpers';
-import { createErrorLookupKey, getTileStatus } from '../utils/validationHelpers';
+import { createValidationErrorMap, getTileStatus } from '../utils/validationHelpers';
 import { validateGrid } from '../services/simulationService';
 
 const CONTROL_COMPONENT_IDS = ['pumping-stand', 'hv-pump', 'fore-vacuum', 'valve', 'venting-valve'];
@@ -34,8 +34,7 @@ const TileGridCanvas = () => {
     const fileOps = useFileOperations();
 
     const gridErrors = useMemo(() => validateGrid(gridHook.grid), [gridHook.grid]);
-    const errorLookup = useMemo(() => new Set(gridErrors.map((error) => createErrorLookupKey(error.row, error.col))), [gridErrors]);
-
+    const errorLookup = useMemo(() => createValidationErrorMap(gridErrors), [gridErrors]);
     const layout = useTileLayout(containerDim, gridHook.gridSize);
 
     const {
@@ -312,7 +311,7 @@ const TileGridCanvas = () => {
                         className="h-full"
                         selectedTile={selectedTile}
                         tile={selectedTileData}
-                        grid={gridHook.grid}
+                        validationErrors={errorLookup}
                         onControlClick={(e) => selectedTile && handleControlClick(selectedTile.row, selectedTile.col, e)}
                     />
                 </div>

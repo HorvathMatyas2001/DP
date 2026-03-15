@@ -21,8 +21,14 @@ export const useGrid = (initialRows: number = 8, initialCols: number = 8) => {
         setGrid(createEmptyGrid(rows, cols));
     };
 
+    const cloneTileForMutation = (tile: Tile): Tile => ({
+        ...tile,
+        connections: { ...tile.connections },
+        state: { ...tile.state }
+    });
+
     const placeComponent = (row: number, col: number, component: Component | null) => {
-        const newGrid = grid.map(r => r.map(t => ({...t, connections: {...t.connections}})));
+        const newGrid = grid.map(rowTiles => rowTiles.map(cloneTileForMutation));
 
         // Check if trying to place the same component
         if (newGrid[row][col].component?.id === component?.id) {
@@ -46,7 +52,7 @@ export const useGrid = (initialRows: number = 8, initialCols: number = 8) => {
     };
 
     const updateTileState = (row: number, col: number, updates: Partial<Tile['state']>) => {
-        const newGrid = grid.map(r => r.map(t => ({...t, connections: {...t.connections}, state: {...t.state}})));
+        const newGrid = grid.map(rowTiles => rowTiles.map(cloneTileForMutation));
         newGrid[row][col].state = { ...newGrid[row][col].state, ...updates };
         setGrid(newGrid);
     };
@@ -78,11 +84,12 @@ export const useGrid = (initialRows: number = 8, initialCols: number = 8) => {
     const removeColumnLeft = () => {
         if (gridSize.cols <= 1) return false;
 
-        const newGrid = grid.map((row) => {
-            if (row.length > 1 && row[1]) {
-                row[1].connections.LEFT = false;
+        const newGrid = grid.map((rowTiles) => {
+            const clonedRow = rowTiles.map(cloneTileForMutation);
+            if (clonedRow.length > 1) {
+                clonedRow[1].connections.LEFT = false;
             }
-            return row.slice(1);
+            return clonedRow.slice(1);
         });
 
         setGrid(newGrid);
@@ -93,12 +100,13 @@ export const useGrid = (initialRows: number = 8, initialCols: number = 8) => {
     const removeColumnRight = () => {
         if (gridSize.cols <= 1) return false;
 
-        const newGrid = grid.map((row) => {
-            const lastCol = row.length - 1;
-            if (lastCol > 0 && row[lastCol - 1]) {
-                row[lastCol - 1].connections.RIGHT = false;
+        const newGrid = grid.map((rowTiles) => {
+            const clonedRow = rowTiles.map(cloneTileForMutation);
+            const lastCol = clonedRow.length - 1;
+            if (lastCol > 0) {
+                clonedRow[lastCol - 1].connections.RIGHT = false;
             }
-            return row.slice(0, -1);
+            return clonedRow.slice(0, -1);
         });
 
         setGrid(newGrid);
@@ -109,13 +117,14 @@ export const useGrid = (initialRows: number = 8, initialCols: number = 8) => {
     const removeRowTop = () => {
         if (gridSize.rows <= 1) return false;
 
-        if (grid.length > 1) {
-            grid[1].forEach(tile => {
+        const newGrid = grid.map(rowTiles => rowTiles.map(cloneTileForMutation));
+        if (newGrid.length > 1) {
+            newGrid[1].forEach(tile => {
                 tile.connections.UP = false;
             });
         }
 
-        setGrid(grid.slice(1));
+        setGrid(newGrid.slice(1));
         setGridSize({ rows: gridSize.rows - 1, cols: gridSize.cols });
         return true;
     };
@@ -123,14 +132,15 @@ export const useGrid = (initialRows: number = 8, initialCols: number = 8) => {
     const removeRowBottom = () => {
         if (gridSize.rows <= 1) return false;
 
-        const lastRow = grid.length - 1;
+        const newGrid = grid.map(rowTiles => rowTiles.map(cloneTileForMutation));
+        const lastRow = newGrid.length - 1;
         if (lastRow > 0) {
-            grid[lastRow - 1].forEach(tile => {
+            newGrid[lastRow - 1].forEach(tile => {
                 tile.connections.DOWN = false;
             });
         }
 
-        setGrid(grid.slice(0, -1));
+        setGrid(newGrid.slice(0, -1));
         setGridSize({ rows: gridSize.rows - 1, cols: gridSize.cols });
         return true;
     };

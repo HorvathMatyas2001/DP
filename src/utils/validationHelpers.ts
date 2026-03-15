@@ -1,10 +1,30 @@
-import { Tile, TileStatus, Grid } from '../types';
-import { getConnectionCount } from './connectionHelpers';
-import { validateGrid } from '../services/simulationService';
+import { Tile, TileStatus } from '../types';import { getConnectionCount } from './connectionHelpers';
+import { SimulationError } from '../services/simulationService';
 
-export const createErrorLookupKey = (row: number, col: number): string => `${row}-${col}`;
+export type ValidationErrorMap = Map<string, SimulationError[]>;
 
-export const getTileStatus = (tile: Tile, row: number, col: number, errorLookup: Set<string>): TileStatus => {    if (!tile.component) {
+export const createErrorLookupKey = (row: number, col: number): string => `${row},${col}`;
+
+export const createValidationErrorMap = (errors: SimulationError[]): ValidationErrorMap => {
+    const errorMap: ValidationErrorMap = new Map();
+
+    errors.forEach((error) => {
+        const key = createErrorLookupKey(error.row, error.col);
+        const existingErrors = errorMap.get(key);
+
+        if (existingErrors) {
+            existingErrors.push(error);
+            return;
+        }
+
+        errorMap.set(key, [error]);
+    });
+
+    return errorMap;
+};
+
+export const getTileStatus = (tile: Tile, row: number, col: number, errorLookup: ValidationErrorMap): TileStatus => {
+    if (!tile.component) {
         return { hasWarning: false, hasError: false };
     }
 
@@ -15,14 +35,11 @@ export const getTileStatus = (tile: Tile, row: number, col: number, errorLookup:
         connectionCount < component.minConnections ||
         connectionCount > component.maxConnections;
 
-    const hasError = errorLookup.has(createErrorLookupKey(row, col));
+    const hasError = (errorLookup.get(createErrorLookupKey(row, col))?.length ?? 0) > 0;
 
     return { hasWarning, hasError };
 };
 
-export const getTileErrors = (row: number, col: number, grid: Grid): string[] => {
-    const gridErrors = validateGrid(grid);
-    return gridErrors
-        .filter(error => error.row === row && error.col === col)
-        .map(error => error.message);
+export const getTileErrors = (row: number, col: number, errorLookup: ValidationErrorMap): string[] => {
+    return (errorLookup.get(createErrorLookupKey(row, col)) ?? []).map((error) => error.message);
 };
