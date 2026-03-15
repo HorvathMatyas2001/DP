@@ -69,7 +69,10 @@ const isTilePassable = (grid: Grid, row: number, col: number, mode: FlowMode): b
         return true;
     }
 
-    if (mode === 'vent' && isVentingValve(tile.component.id)) {
+    if (isVentingValve(tile.component.id)) {
+        if (mode === 'pump') {
+            return true;
+        }
         return tile.state.control === 'open';
     }
 
