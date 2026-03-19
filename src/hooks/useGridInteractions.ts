@@ -23,7 +23,8 @@ export const useGridInteractions = ({
         toggleControl
     } = gridHook;
 
-    const handleMouseDown = useCallback((row: number, col: number) => {
+    const handleMouseDown = useCallback((row: number, col: number, e: MouseEvent) => {
+        if (e.button !== 0) return;
         setDragStart({ row, col });
         setIsDragging(false);
     }, [setDragStart, setIsDragging]);
@@ -34,7 +35,8 @@ export const useGridInteractions = ({
         }
     }, [dragStart, setIsDragging]);
 
-    const handleMouseUp = useCallback((row: number, col: number) => {
+    const handleMouseUp = useCallback((row: number, col: number, e: MouseEvent) => {
+        if (e.button !== 0) return;
         if (!dragStart) return;
 
         if (isDragging && (dragStart.row !== row || dragStart.col !== col)) {

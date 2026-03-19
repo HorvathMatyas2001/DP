@@ -207,9 +207,9 @@ const TileGridCanvas = () => {
                                             style={tileWrapperStyle}
                                         >
                                             <div
-                                                onMouseDown={() => handleMouseDown(rowIndex, colIndex)}
+                                                onMouseDown={(e) => handleMouseDown(rowIndex, colIndex, e)}
                                                 onMouseMove={() => handleMouseMove(rowIndex, colIndex)}
-                                                onMouseUp={() => handleMouseUp(rowIndex, colIndex)}
+                                                onMouseUp={(e) => handleMouseUp(rowIndex, colIndex, e)}
                                                 onContextMenu={(e) => handleRightClick(rowIndex, colIndex, e)}
                                                 className={`cursor-pointer transition-all hover:brightness-95 flex flex-col items-center justify-between select-none relative z-20 ${
                                                     tile.component ? tile.component.color : 'bg-white hover:bg-gray-50'
