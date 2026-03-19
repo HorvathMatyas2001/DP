@@ -12,66 +12,13 @@ import {useFileOperations} from '../hooks/useFileOperations';
 import {useTileLayout} from '../hooks/useTileLayout';
 import {useGridInteractions} from '../hooks/useGridInteractions';
 import {useTileGridFileController} from '../hooks/useTileGridFileController';
-import {Component, ComponentState, Tile, TilePosition} from '../types';
+import {Component, TilePosition} from '../types';
 import {COMPONENTS, CANVAS_CONFIG} from '../utils/constants';
 import {getTileLabel, getVacuumDisplay} from '../utils/componentStateHelpers';
 import {createValidationErrorMap, getTileStatus} from '../utils/validationHelpers';
 import {getControlFlickerTiles, validateGrid} from '../services/simulationService';
-import {VACUUM_STATES} from '../services/simulation/vacuumPolicy';
 import {isControllable, isValve, isVentingValve} from '../utils/componentMetadata';
-
-type Direction = 'UP' | 'DOWN' | 'LEFT' | 'RIGHT';
-
-const DIRECTION_ORDER: Direction[] = ['LEFT', 'RIGHT', 'UP', 'DOWN'];
-
-const getNeighborPosition = (row: number, col: number, direction: Direction): { row: number; col: number } => {
-    if (direction === 'UP') return {row: row - 1, col};
-    if (direction === 'DOWN') return {row: row + 1, col};
-    if (direction === 'LEFT') return {row, col: col - 1};
-    return {row, col: col + 1};
-};
-
-const getOppositeDirection = (direction: Direction): Direction => {
-    if (direction === 'UP') return 'DOWN';
-    if (direction === 'DOWN') return 'UP';
-    if (direction === 'LEFT') return 'RIGHT';
-    return 'LEFT';
-};
-
-const getValveSideVacuum = (
-    grid: Tile[][],
-    row: number,
-    col: number,
-    direction: Direction
-): ComponentState['vacuum'] => {
-    const {row: neighborRow, col: neighborCol} = getNeighborPosition(row, col, direction);
-    const neighborTile = grid[neighborRow]?.[neighborCol];
-
-    if (!neighborTile?.component) {
-        return VACUUM_STATES.Undefined;
-    }
-
-    if (!neighborTile.connections[getOppositeDirection(direction)]) {
-        return VACUUM_STATES.Undefined;
-    }
-
-    return neighborTile.state.vacuum;
-};
-
-const getValveSegments = (grid: Tile[][], tile: Tile, row: number, col: number): { direction: Direction; vacuum: ComponentState['vacuum'] }[] => {
-    const connectedDirections = DIRECTION_ORDER.filter((direction) => tile.connections[direction]);
-    return connectedDirections.slice(0, 2).map((direction) => ({
-        direction,
-        vacuum: getValveSideVacuum(grid, row, col, direction)
-    }));
-};
-
-
-const getValveSplitAxis = (segments: { direction: Direction; vacuum: ComponentState['vacuum'] }[]): 'horizontal' | 'vertical' => {
-    const directions = segments.map(({direction}) => direction);
-    const isVertical = directions.every((direction) => direction === 'UP' || direction === 'DOWN');
-    return isVertical ? 'vertical' : 'horizontal';
-};
+import {getValveSegments, getValveSplitAxis} from '../utils/valveVisualization';
 
 const TileGridCanvas = () => {
     const containerRef = useRef<HTMLDivElement>(null);
