@@ -27,7 +27,7 @@ const TileGridCanvas = () => {
     const [showNewFileDialog, setShowNewFileDialog] = useState(false);
     const [showSaveAsDialog, setShowSaveAsDialog] = useState(false);
     const [showOpenFileDialog, setShowOpenFileDialog] = useState(false);
-    const [selectedComponent, setSelectedComponent] = useState<Component | null | undefined>(null);
+    const [selectedComponent, setSelectedComponent] = useState<Component | null | undefined>(undefined);
     const [selectedTile, setSelectedTile] = useState<TilePosition | null>(null);
 
     const gridHook = useGrid(8, 8);

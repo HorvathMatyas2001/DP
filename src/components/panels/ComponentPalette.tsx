@@ -35,7 +35,7 @@ const ComponentPalette: React.FC<ComponentPaletteProps> = ({
             <div className="flex-1 overflow-y-auto p-3 space-y-2">
                 {/* Eraser Button */}
                 <button
-                    onClick={() => onSelectComponent(null)}
+                    onClick={() => onSelectComponent(selectedComponent === null ? undefined : null)}
                     className={`w-full p-2 rounded-md flex items-center gap-2 transition-all border-2 ${
                         selectedComponent === null
                             ? 'border-blue-500 bg-blue-50'
