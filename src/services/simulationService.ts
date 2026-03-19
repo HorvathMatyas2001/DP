@@ -19,6 +19,7 @@ export interface SimulationResult {
 }
 
 const PUMP_DAMAGE_MESSAGE = 'Pump may be damaged while running with opened venting valve';
+const HV_PUMP_FOREVACUUM_REQUIRED_MESSAGE = 'High vacuum pump must be under forevacuum before being able to activate';
 
 type TilePosition = { row: number; col: number };
 type FlowMode = 'pump' | 'vent';
@@ -31,10 +32,17 @@ const VACUUM_PERSISTENCE_PRIORITY: Record<(typeof VACUUM_STATES)[keyof typeof VA
     [VACUUM_STATES.Undefined]: 3
 };
 
-const getPersistentSystemVacuum = (grid: Grid, connectedTiles: TilePosition[]): (typeof VACUUM_STATES)[keyof typeof VACUUM_STATES] => {
+const getPersistentSystemVacuum = (
+    grid: Grid,
+    connectedTiles: TilePosition[],
+    ignoredTileKeys: Set<string> = new Set()
+): (typeof VACUUM_STATES)[keyof typeof VACUUM_STATES] => {
     let strongestState: (typeof VACUUM_STATES)[keyof typeof VACUUM_STATES] = VACUUM_STATES.AIR;
 
     connectedTiles.forEach(({row, col}) => {
+        if (ignoredTileKeys.has(createPositionKey(row, col))) {
+            return;
+        }
         const vacuumState = grid[row][col].state.vacuum;
         if (VACUUM_PERSISTENCE_PRIORITY[vacuumState] > VACUUM_PERSISTENCE_PRIORITY[strongestState]) {
             strongestState = vacuumState;
@@ -44,9 +52,12 @@ const getPersistentSystemVacuum = (grid: Grid, connectedTiles: TilePosition[]): 
     return strongestState;
 };
 
-const applyPersistentVacuum = (grid: Grid, connectedTiles: TilePosition[]) => {
-    const persistentState = getPersistentSystemVacuum(grid, connectedTiles);
-
+const applyPersistentVacuum = (
+    grid: Grid,
+    connectedTiles: TilePosition[],
+    ignoredTileKeys: Set<string> = new Set()
+) => {
+    const persistentState = getPersistentSystemVacuum(grid, connectedTiles, ignoredTileKeys);
     connectedTiles.forEach(({row, col}) => {
         grid[row][col].state.vacuum = persistentState;
     });
@@ -60,6 +71,14 @@ const DIRECTION_MAP: Record<Direction, { rowOffset: number; colOffset: number; o
 };
 
 const createTileKey = ({row, col}: TilePosition): string => `${row},${col}`;
+
+const createPositionKey = (row: number, col: number): string => `${row},${col}`;
+
+const isHvPumpForevacuumPreconditionError = (componentId: string | undefined, control: string, vacuum: string): boolean => (
+    componentId === 'hv-pump' &&
+    control === 'on' &&
+    vacuum === VACUUM_STATES.AIR
+);
 
 const getConnectedNeighbors = (grid: Grid, row: number, col: number): TilePosition[] => {
     const tile = grid[row]?.[col];
@@ -259,10 +278,11 @@ const hasOpenVentingValve = (
 
 const hasActivePump = (
     grid: Grid,
-    connectedTiles: { row: number; col: number }[]
+    connectedTiles: { row: number; col: number }[],
+    excludedPumpKeys: Set<string> = new Set()
 ): boolean => connectedTiles.some(({row, col}) => {
     const tile = grid[row][col];
-    return isPump(tile.component?.id) && tile.state.control === 'on';
+    return isPump(tile.component?.id) && tile.state.control === 'on' && !excludedPumpKeys.has(createPositionKey(row, col));
 });
 
 export const activatePump = (
@@ -328,6 +348,22 @@ export const recalculateSimulationState = (grid: Grid): Grid => {
     const newGrid = cloneGridForSimulation(grid);
     const visitedSystems = new Set<string>();
 
+    const invalidHvPumpKeys = new Set<string>();
+
+    grid.forEach((row, rowIndex) => {
+        row.forEach((tile, colIndex) => {
+            if (
+                isHvPumpForevacuumPreconditionError(
+                    tile.component?.id,
+                    tile.state.control,
+                    tile.state.vacuum
+                )
+            ) {
+                invalidHvPumpKeys.add(createPositionKey(rowIndex, colIndex));
+            }
+        });
+    });
+
     newGrid.forEach((row, rowIndex) => {
         row.forEach((tile, colIndex) => {
             if (!tile.component) {
@@ -347,7 +383,7 @@ export const recalculateSimulationState = (grid: Grid): Grid => {
             connectedTiles.forEach(({row: r, col: c}) => visitedSystems.add(`${r},${c}`));
 
             if (hasOpenVentingValve(newGrid, connectedTiles)) {
-                if (hasActivePump(newGrid, connectedTiles)) {
+                if (hasActivePump(newGrid, connectedTiles, invalidHvPumpKeys)) {
                     applyUnsafeVacuum(newGrid, connectedTiles);
                     return;
                 }
@@ -358,7 +394,11 @@ export const recalculateSimulationState = (grid: Grid): Grid => {
 
             const firstActivePump = connectedTiles.find(({row: r, col: c}) => {
                 const connectedTile = newGrid[r][c];
-                return isPump(connectedTile.component?.id) && connectedTile.state.control === 'on';
+                return (
+                    isPump(connectedTile.component?.id) &&
+                    connectedTile.state.control === 'on' &&
+                    !invalidHvPumpKeys.has(createPositionKey(r, c))
+                );
             });
 
             if (firstActivePump) {
@@ -367,7 +407,7 @@ export const recalculateSimulationState = (grid: Grid): Grid => {
                 return;
             }
 
-            applyPersistentVacuum(newGrid, connectedTiles);
+            applyPersistentVacuum(newGrid, connectedTiles, invalidHvPumpKeys);
         });
     });
 
@@ -392,6 +432,9 @@ export const getControlFlickerTiles = (grid: Grid, lastControlChange: TilePositi
     }
 
     if (isPump(tile.component.id) && tile.state.control === 'on') {
+        if (isHvPumpForevacuumPreconditionError(tile.component.id, tile.state.control, tile.state.vacuum)) {
+            return [lastControlChange];
+        }
         const connectedTiles = getConnectedTiles(grid, lastControlChange.row, lastControlChange.col, new Set(), 'pump');
         return hasOpenVentingValve(grid, connectedTiles) ? [lastControlChange] : [];
     }
@@ -410,6 +453,25 @@ export const getControlFlickerTiles = (grid: Grid, lastControlChange: TilePositi
 
 export const validateGrid = (grid: Grid): SimulationError[] => {
     const errors: SimulationError[] = [];
+
+    grid.forEach((row, rowIndex) => {
+        row.forEach((tile, colIndex) => {
+            if (
+                isHvPumpForevacuumPreconditionError(
+                    tile.component?.id,
+                    tile.state.control,
+                    tile.state.vacuum
+                )
+            ) {
+                errors.push({
+                    row: rowIndex,
+                    col: colIndex,
+                    message: HV_PUMP_FOREVACUUM_REQUIRED_MESSAGE
+                });
+            }
+        });
+    });
+
     const visitedSystems = new Set<string>();
 
     grid.forEach((row, rowIndex) => {
