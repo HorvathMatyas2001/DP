@@ -12,13 +12,37 @@ import {useFileOperations} from '../hooks/useFileOperations';
 import {useTileLayout} from '../hooks/useTileLayout';
 import {useGridInteractions} from '../hooks/useGridInteractions';
 import {useTileGridFileController} from '../hooks/useTileGridFileController';
-import {Component, TilePosition} from '../types';
+import {Component, PanelId, PanelLayoutState, PanelSide, TilePosition} from '../types';
 import {COMPONENTS, CANVAS_CONFIG} from '../utils/constants';
 import {getTileLabel, getVacuumDisplay} from '../utils/componentStateHelpers';
 import {createValidationErrorMap, getTileStatus} from '../utils/validationHelpers';
 import {getControlFlickerTiles, validateGrid} from '../services/simulationService';
 import {isControllable, isValve, isVentingValve} from '../utils/componentMetadata';
 import {getValveSegments, getValveSplitAxis} from '../utils/valveVisualization';
+
+const DEFAULT_PANEL_LAYOUT: PanelLayoutState = {
+    panels: {
+        componentPalette: {
+            side: 'left',
+            minimized: false,
+            order: 0
+        },
+        infoPanel: {
+            side: 'right',
+            minimized: false,
+            order: 0
+        }
+    },
+    activeTabBySide: {
+        left: 'componentPalette',
+        right: 'infoPanel'
+    }
+};
+
+const PANEL_WIDTH_CLASS_BY_ID: Record<PanelId, string> = {
+    componentPalette: 'w-40 lg:w-64',
+    infoPanel: 'w-40 lg:w-80'
+};
 
 const TileGridCanvas = () => {
     const containerRef = useRef<HTMLDivElement>(null);
@@ -29,6 +53,7 @@ const TileGridCanvas = () => {
     const [showOpenFileDialog, setShowOpenFileDialog] = useState(false);
     const [selectedComponent, setSelectedComponent] = useState<Component | null | undefined>(undefined);
     const [selectedTile, setSelectedTile] = useState<TilePosition | null>(null);
+    const [panelLayout, setPanelLayout] = useState<PanelLayoutState>(DEFAULT_PANEL_LAYOUT);
 
     const gridHook = useGrid(8, 8);
     const fileOps = useFileOperations();
@@ -130,6 +155,93 @@ const TileGridCanvas = () => {
 
     const selectedTileData = selectedTile ? gridHook.grid[selectedTile.row]?.[selectedTile.col] : null;
 
+    const visiblePanelIdsBySide = useMemo<Record<PanelSide, PanelId[]>>(() => {
+        const sides: Record<PanelSide, PanelId[]> = {
+            left: [],
+            right: []
+        };
+
+        (Object.entries(panelLayout.panels) as [PanelId, PanelLayoutState['panels'][PanelId]][])
+            .filter(([, panel]) => !panel.minimized)
+            .sort(([, a], [, b]) => a.order - b.order)
+            .forEach(([panelId, panel]) => {
+                sides[panel.side].push(panelId);
+            });
+
+        return sides;
+    }, [panelLayout.panels]);
+
+    const renderPanel = useCallback((panelId: PanelId) => {
+        if (panelId === 'componentPalette') {
+            return (
+                <ComponentPalette
+                    className="h-full"
+                    components={COMPONENTS}
+                    selectedComponent={selectedComponent}
+                    onSelectComponent={setSelectedComponent}
+                    onClearGrid={gridHook.clearGrid}
+                />
+            );
+        }
+
+        return (
+            <InfoPanel
+                className="h-full"
+                selectedTile={selectedTile}
+                tile={selectedTileData}
+                validationErrors={errorLookup}
+                onControlClick={(e) => selectedTile && handleControlClick(selectedTile.row, selectedTile.col, e)}
+            />
+        );
+    }, [errorLookup, gridHook.clearGrid, handleControlClick, selectedComponent, selectedTile, selectedTileData]);
+
+    const renderPanelsForSide = useCallback((side: PanelSide) => {
+        const panelIdsForSide = visiblePanelIdsBySide[side];
+        if (panelIdsForSide.length === 0) {
+            return null;
+        }
+
+        const activePanelId = panelIdsForSide.includes(panelLayout.activeTabBySide[side] as PanelId)
+            ? panelLayout.activeTabBySide[side] as PanelId
+            : panelIdsForSide[0];
+
+        return (
+            <div
+                key={`${side}-panels`}
+                className={`flex-none ${PANEL_WIDTH_CLASS_BY_ID[activePanelId]} flex flex-col min-h-0`}
+            >
+                {panelIdsForSide.length > 1 && (
+                    <div className="mb-2 bg-white rounded-lg shadow-sm p-1 flex gap-1 border border-gray-200">
+                        {panelIdsForSide.map((panelId) => (
+                            <button
+                                key={`${side}-${panelId}-tab`}
+                                onClick={() => {
+                                    setPanelLayout((current) => ({
+                                        ...current,
+                                        activeTabBySide: {
+                                            ...current.activeTabBySide,
+                                            [side]: panelId
+                                        }
+                                    }));
+                                }}
+                                className={`flex-1 px-2 py-1 text-xs rounded-md border transition-colors ${
+                                    panelId === activePanelId
+                                        ? 'bg-blue-100 text-blue-700 border-blue-300'
+                                        : 'bg-gray-100 text-gray-600 border-transparent hover:bg-gray-200'
+                                }`}
+                            >
+                                {panelId === 'componentPalette' ? 'Tools' : 'Info'}
+                            </button>
+                        ))}
+                    </div>
+                )}
+                <div className="flex-1 min-h-0">
+                    {renderPanel(activePanelId)}
+                </div>
+            </div>
+        );
+    }, [panelLayout.activeTabBySide, renderPanel, visiblePanelIdsBySide]);
+
     return (
         <div className="h-screen flex flex-col overflow-hidden bg-gray-100">
             <Header
@@ -150,16 +262,7 @@ const TileGridCanvas = () => {
             {/* Main Content */}
             <div className="flex-1 flex min-h-0 p-4 gap-4 overflow-hidden items-stretch">
 
-                {/* Component Palette */}
-                <div className="flex-none w-40 lg:w-64 flex flex-col">
-                    <ComponentPalette
-                        className="h-full"
-                        components={COMPONENTS}
-                        selectedComponent={selectedComponent}
-                        onSelectComponent={setSelectedComponent}
-                        onClearGrid={gridHook.clearGrid}
-                    />
-                </div>
+                {renderPanelsForSide('left')}
 
                 {/* Grid Canvas */}
                 <div className="flex-1 flex flex-col min-w-0 bg-white rounded-lg shadow-lg p-4">
@@ -352,16 +455,7 @@ const TileGridCanvas = () => {
                     </div>
                 </div>
 
-                {/* Info Panel */}
-                <div className="flex-none w-40 lg:w-80 flex flex-col">
-                    <InfoPanel
-                        className="h-full"
-                        selectedTile={selectedTile}
-                        tile={selectedTileData}
-                        validationErrors={errorLookup}
-                        onControlClick={(e) => selectedTile && handleControlClick(selectedTile.row, selectedTile.col, e)}
-                    />
-                </div>
+                {renderPanelsForSide('right')}
             </div>
 
             {/* Dialogs */}
