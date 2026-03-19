@@ -14,9 +14,9 @@ const TILE_LABELS: Record<string, string> = {
 };
 
 const VACUUM_STYLE: Record<ComponentState['vacuum'], { label: string; color: string; textColor: string }> = {
-    [VACUUM_STATES.AIR]: {label: 'Air', color: '#d1d5db', textColor: '#111827'},
-    [VACUUM_STATES.FORE_VACUUM]: {label: 'Forevacuum', color: '#bfdbfe', textColor: '#1e3a8a'},
-    [VACUUM_STATES.HIGH_VACUUM]: {label: 'Vacuum', color: '#4b5563', textColor: '#f9fafb'},
+    [VACUUM_STATES.AIR]: {label: 'Air', color: '#7faefd', textColor: '#111827'},
+    [VACUUM_STATES.FORE_VACUUM]: {label: 'Forevacuum', color: '#4a6180', textColor: '#ffffff'},
+    [VACUUM_STATES.HIGH_VACUUM]: {label: 'Vacuum', color: '#ffffff', textColor: '#111827'},
     [VACUUM_STATES.Undefined]: {label: 'Undefined', color: '#f59e0b', textColor: '#111827'}
 };
 
