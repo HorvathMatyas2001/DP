@@ -20,40 +20,77 @@ import {getControlFlickerTiles, validateGrid} from '../services/simulationServic
 import {isControllable, isValve, isVentingValve} from '../utils/componentMetadata';
 import {getValveSegments, getValveSplitAxis} from '../utils/valveVisualization';
 
+// ─── Panel layout defaults ────────────────────────────────────────────────────
+
 const DEFAULT_PANEL_LAYOUT: PanelLayoutState = {
     panels: {
-        componentPalette: {
-            side: 'left',
-            minimized: false,
-            order: 0
-        },
-        infoPanel: {
-            side: 'right',
-            minimized: false,
-            order: 0
-        }
+        componentPalette: {side: 'left', minimized: false, order: 0},
+        infoPanel: {side: 'right', minimized: false, order: 0}
     },
-    activeTabBySide: {
-        left: 'componentPalette',
-        right: 'infoPanel'
-    }
+    activeTabBySide: {left: 'componentPalette', right: 'infoPanel'}
 };
 
-const PANEL_WIDTH_CLASS_BY_ID: Record<PanelId, string> = {
-    componentPalette: 'w-40 lg:w-64',
-    infoPanel: 'w-40 lg:w-80'
+const PANEL_WIDTH_FULL: Record<PanelId, number> = {
+    componentPalette: 220,
+    infoPanel: 280
 };
+
+const PANEL_WIDTH_SM: Record<PanelId, number> = {
+    componentPalette: 140,
+    infoPanel: 160
+};
+
+const PANEL_WIDTH_MD: Record<PanelId, number> = {
+    componentPalette: 180,
+    infoPanel: 220
+};
+
+function getPanelWidth(panelId: PanelId, windowWidth: number): number {
+    if (windowWidth < 768) return PANEL_WIDTH_SM[panelId];
+    if (windowWidth < 1200) return PANEL_WIDTH_MD[panelId];
+    return PANEL_WIDTH_FULL[panelId];
+}
+
+const PANEL_TITLE: Record<PanelId, string> = {
+    componentPalette: 'Tools',
+    infoPanel: 'Info'
+};
+
+const PANEL_ICON: Record<PanelId, string> = {
+    componentPalette: '🧰',
+    infoPanel: 'ℹ️'
+};
+
+// ─── Ghost overlay shown while dragging ──────────────────────────────────────
+
+interface DragState {
+    panelId: PanelId;
+    x: number;
+    y: number;
+}
+
+// ─── Drop-zone highlight side ─────────────────────────────────────────────────
+
+const RAIL_WIDTH = 40; // px — the icon sidebar strip width
+
+// ─────────────────────────────────────────────────────────────────────────────
 
 const TileGridCanvas = () => {
     const containerRef = useRef<HTMLDivElement>(null);
+    const mainContentRef = useRef<HTMLDivElement>(null);
     const [containerDim, setContainerDim] = useState({width: 0, height: 0});
-
+    const [windowWidth, setWindowWidth] = useState(window.innerWidth);
     const [showNewFileDialog, setShowNewFileDialog] = useState(false);
     const [showSaveAsDialog, setShowSaveAsDialog] = useState(false);
     const [showOpenFileDialog, setShowOpenFileDialog] = useState(false);
     const [selectedComponent, setSelectedComponent] = useState<Component | null | undefined>(undefined);
     const [selectedTile, setSelectedTile] = useState<TilePosition | null>(null);
     const [panelLayout, setPanelLayout] = useState<PanelLayoutState>(DEFAULT_PANEL_LAYOUT);
+
+    // Pointer-based drag state (replaces HTML5 drag which is unreliable for docking)
+    const [dragState, setDragState] = useState<DragState | null>(null);
+    const [dropPreviewSide, setDropPreviewSide] = useState<PanelSide | null>(null);
+    const dragStateRef = useRef<DragState | null>(null);
 
     const gridHook = useGrid(8, 8);
     const fileOps = useFileOperations();
@@ -71,11 +108,7 @@ const TileGridCanvas = () => {
         handleMouseUp,
         handleRightClick,
         handleControlClick
-    } = useGridInteractions({
-        gridHook,
-        selectedComponent,
-        setSelectedTile
-    });
+    } = useGridInteractions({gridHook, selectedComponent, setSelectedTile});
 
     const {
         handleCreateNewFile,
@@ -91,39 +124,43 @@ const TileGridCanvas = () => {
     });
 
     useLayoutEffect(() => {
-        const updateSize = () => {
-            if (containerRef.current) {
+        const el = containerRef.current;
+        if (!el) return;
+
+        const observer = new ResizeObserver((entries) => {
+            const entry = entries[0];
+            if (entry) {
                 setContainerDim({
-                    width: containerRef.current.clientWidth,
-                    height: containerRef.current.clientHeight
+                    width: entry.contentRect.width,
+                    height: entry.contentRect.height
                 });
             }
-        };
-        window.addEventListener('resize', updateSize);
-        updateSize();
-        return () => window.removeEventListener('resize', updateSize);
+        });
+
+        observer.observe(el);
+        // Seed initial size
+        setContainerDim({width: el.clientWidth, height: el.clientHeight});
+
+        return () => observer.disconnect();
     }, []);
 
+    useLayoutEffect(() => {
+        const onResize = () => setWindowWidth(window.innerWidth);
+        window.addEventListener('resize', onResize);
+        return () => window.removeEventListener('resize', onResize);
+    }, []);
 
     const handleRemoveColumn = useCallback((direction: 'left' | 'right') => {
-        const success = direction === 'left'
-            ? gridHook.removeColumnLeft()
-            : gridHook.removeColumnRight();
-
-        if (!success) {
-            alert('Cannot remove: Grid must have at least 1 column');
-        }
+        const success = direction === 'left' ? gridHook.removeColumnLeft() : gridHook.removeColumnRight();
+        if (!success) alert('Cannot remove: Grid must have at least 1 column');
     }, [gridHook]);
 
     const handleRemoveRow = useCallback((direction: 'top' | 'bottom') => {
-        const success = direction === 'top'
-            ? gridHook.removeRowTop()
-            : gridHook.removeRowBottom();
-
-        if (!success) {
-            alert('Cannot remove: Grid must have at least 1 row');
-        }
+        const success = direction === 'top' ? gridHook.removeRowTop() : gridHook.removeRowBottom();
+        if (!success) alert('Cannot remove: Grid must have at least 1 row');
     }, [gridHook]);
+
+    // ── Grid styles ────────────────────────────────────────────────────────────
 
     const gridStyle = useMemo(() => ({
         display: 'grid',
@@ -155,21 +192,118 @@ const TileGridCanvas = () => {
 
     const selectedTileData = selectedTile ? gridHook.grid[selectedTile.row]?.[selectedTile.col] : null;
 
-    const visiblePanelIdsBySide = useMemo<Record<PanelSide, PanelId[]>>(() => {
-        const sides: Record<PanelSide, PanelId[]> = {
-            left: [],
-            right: []
-        };
+    // ── Panel layout helpers ───────────────────────────────────────────────────
 
+    const panelIdsBySide = useMemo<Record<PanelSide, PanelId[]>>(() => {
+        const sides: Record<PanelSide, PanelId[]> = {left: [], right: []};
         (Object.entries(panelLayout.panels) as [PanelId, PanelLayoutState['panels'][PanelId]][])
-            .filter(([, panel]) => !panel.minimized)
             .sort(([, a], [, b]) => a.order - b.order)
-            .forEach(([panelId, panel]) => {
-                sides[panel.side].push(panelId);
-            });
-
+            .forEach(([id, panel]) => sides[panel.side].push(id));
         return sides;
     }, [panelLayout.panels]);
+
+    const movePanelToSide = useCallback((panelId: PanelId, targetSide: PanelSide) => {
+        setPanelLayout(current => {
+            const targetOrder = Object.entries(current.panels)
+                .filter(([id, p]) => p.side === targetSide && id !== panelId).length;
+            return {
+                ...current,
+                panels: {
+                    ...current.panels,
+                    [panelId]: {...current.panels[panelId], side: targetSide, minimized: false, order: targetOrder}
+                },
+                activeTabBySide: {...current.activeTabBySide, [targetSide]: panelId}
+            };
+        });
+    }, []);
+
+    const handlePanelIconClick = useCallback((panelId: PanelId) => {
+        setPanelLayout(current => {
+            const panel = current.panels[panelId];
+            const side = panel.side;
+            const isCurrentlyShown = current.activeTabBySide[side] === panelId && !panel.minimized;
+
+            if (isCurrentlyShown) {
+                // Clicking the active visible icon → minimize it and clear active pointer
+                // so the content area collapses entirely instead of falling back to another panel
+                return {
+                    ...current,
+                    panels: {
+                        ...current.panels,
+                        [panelId]: {...panel, minimized: true}
+                    },
+                    activeTabBySide: {
+                        ...current.activeTabBySide,
+                        [side]: null as unknown as PanelId
+                    }
+                };
+            } else {
+                // Clicking any other icon → show that panel, unminimize it
+                return {
+                    ...current,
+                    panels: {
+                        ...current.panels,
+                        [panelId]: {...panel, minimized: false}
+                    },
+                    activeTabBySide: {
+                        ...current.activeTabBySide,
+                        [side]: panelId
+                    }
+                };
+            }
+        });
+    }, []);
+
+    // ── Pointer-based drag & drop ──────────────────────────────────────────────
+
+    const getSideFromClientX = useCallback((clientX: number): PanelSide => {
+        if (!mainContentRef.current) return 'left';
+        const bounds = mainContentRef.current.getBoundingClientRect();
+        return clientX < bounds.left + bounds.width / 2 ? 'left' : 'right';
+    }, []);
+
+    const startDrag = useCallback((panelId: PanelId, e: React.PointerEvent) => {
+        // Don't start a panel drag if the user is clicking (not dragging)
+        const startX = e.clientX;
+        const startY = e.clientY;
+        let moved = false;
+
+        const state: DragState = {panelId, x: startX, y: startY};
+        dragStateRef.current = null; // not yet committed
+
+        const onMove = (ev: PointerEvent) => {
+            const dx = Math.abs(ev.clientX - startX);
+            const dy = Math.abs(ev.clientY - startY);
+            if (!moved && (dx > 6 || dy > 6)) {
+                moved = true;
+                dragStateRef.current = state;
+                setDragState({panelId, x: ev.clientX, y: ev.clientY});
+            }
+            if (moved) {
+                dragStateRef.current = {panelId, x: ev.clientX, y: ev.clientY};
+                setDragState({panelId, x: ev.clientX, y: ev.clientY});
+                const side = getSideFromClientX(ev.clientX);
+                setDropPreviewSide(side);
+            }
+        };
+
+        const onUp = (ev: PointerEvent) => {
+            window.removeEventListener('pointermove', onMove);
+            window.removeEventListener('pointerup', onUp);
+            if (moved) {
+                const targetSide = getSideFromClientX(ev.clientX);
+                movePanelToSide(panelId, targetSide);
+            }
+            dragStateRef.current = null;
+            setDragState(null);
+            setDropPreviewSide(null);
+        };
+
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
+    }, [getSideFromClientX, movePanelToSide]);
+
+    // ── Render helpers ─────────────────────────────────────────────────────────
 
     const renderPanel = useCallback((panelId: PanelId) => {
         if (panelId === 'componentPalette') {
@@ -183,7 +317,6 @@ const TileGridCanvas = () => {
                 />
             );
         }
-
         return (
             <InfoPanel
                 className="h-full"
@@ -195,52 +328,117 @@ const TileGridCanvas = () => {
         );
     }, [errorLookup, gridHook.clearGrid, handleControlClick, selectedComponent, selectedTile, selectedTileData]);
 
-    const renderPanelsForSide = useCallback((side: PanelSide) => {
-        const panelIdsForSide = visiblePanelIdsBySide[side];
-        if (panelIdsForSide.length === 0) {
+    /**
+     * Renders the IntelliJ-style sidebar rail + panel for one side.
+     *
+     * Layout (left side):  [rail | panel-content]
+     * Layout (right side): [panel-content | rail]
+     *
+     * The rail contains one icon-button per panel. Clicking toggles show/hide
+     * for that panel on this side. Dragging an icon moves the whole panel to
+     * the opposite side.
+     */
+    const renderSide = useCallback((side: PanelSide) => {
+        const panelIds = panelIdsBySide[side];
+        if (panelIds.length === 0) return null;
+
+        const activePanelId = (() => {
+            const preferred = panelLayout.activeTabBySide[side] as PanelId | null;
+            // If the user explicitly closed the panel (null or minimized), show nothing.
+            // Do NOT fall back to another panel — that causes the wrong panel to appear.
+            if (!preferred) return null;
+            const panel = panelLayout.panels[preferred];
+            if (panel && panel.side === side && !panel.minimized) return preferred;
             return null;
-        }
+        })();
 
-        const activePanelId = panelIdsForSide.includes(panelLayout.activeTabBySide[side] as PanelId)
-            ? panelLayout.activeTabBySide[side] as PanelId
-            : panelIdsForSide[0];
+        const showContent = activePanelId !== null;
+        const contentWidth = activePanelId ? getPanelWidth(activePanelId, windowWidth) : 0;
+        const isRight = side === 'right';
+        const isDropTarget = dragState !== null && dropPreviewSide === side;
 
-        return (
+        const rail = (
             <div
-                key={`${side}-panels`}
-                className={`flex-none ${PANEL_WIDTH_CLASS_BY_ID[activePanelId]} flex flex-col min-h-0`}
+                className={`
+                    flex-none flex flex-col items-center gap-1 py-2 px-1
+                    bg-white border-gray-200
+                    ${isRight ? 'border-l' : 'border-r'}
+                    transition-colors
+                    ${isDropTarget ? 'bg-blue-50' : ''}
+                `}
+                style={{width: RAIL_WIDTH}}
             >
-                {panelIdsForSide.length > 1 && (
-                    <div className="mb-2 bg-white rounded-lg shadow-sm p-1 flex gap-1 border border-gray-200">
-                        {panelIdsForSide.map((panelId) => (
-                            <button
-                                key={`${side}-${panelId}-tab`}
-                                onClick={() => {
-                                    setPanelLayout((current) => ({
-                                        ...current,
-                                        activeTabBySide: {
-                                            ...current.activeTabBySide,
-                                            [side]: panelId
-                                        }
-                                    }));
-                                }}
-                                className={`flex-1 px-2 py-1 text-xs rounded-md border transition-colors ${
-                                    panelId === activePanelId
-                                        ? 'bg-blue-100 text-blue-700 border-blue-300'
-                                        : 'bg-gray-100 text-gray-600 border-transparent hover:bg-gray-200'
-                                }`}
-                            >
-                                {panelId === 'componentPalette' ? 'Tools' : 'Info'}
-                            </button>
-                        ))}
+                {panelIds.map(panelId => {
+                    const visible = !panelLayout.panels[panelId].minimized && panelId === activePanelId;
+                    return (
+                        <button
+                            key={panelId}
+                            title={`${PANEL_TITLE[panelId]} — drag to move`}
+                            onPointerDown={(e) => {
+                                e.preventDefault();
+                                startDrag(panelId, e);
+                            }}
+                            onClick={() => handlePanelIconClick(panelId)}
+                            className={`
+                                relative w-8 h-8 rounded flex items-center justify-center text-base
+                                cursor-pointer select-none transition-all
+                                ${visible
+                                ? 'bg-blue-100 text-blue-700 shadow-sm'
+                                : 'text-gray-400 hover:bg-gray-100 hover:text-gray-700'
+                            }
+                            `}
+                        >
+                            {PANEL_ICON[panelId]}
+                            {visible && (
+                                <span
+                                    className={`absolute top-1.5 bottom-1.5 w-0.5 rounded-full bg-blue-500 ${isRight ? 'right-0' : 'left-0'}`}
+                                />
+                            )}
+                        </button>
+                    );
+                })}
+
+                {isDropTarget && (
+                    <div className="mt-auto mb-2 text-[9px] text-blue-500 text-center leading-tight px-1">
+                        Drop here
                     </div>
                 )}
-                <div className="flex-1 min-h-0">
+            </div>
+        );
+
+        const content = showContent && activePanelId ? (
+            <div
+                className="flex-none flex flex-col min-h-0"
+                style={{width: contentWidth}}
+            >
+                {/* Panel content — padding only on the canvas-facing side */}
+                <div className={`flex-1 min-h-0 ${isRight ? 'pr-0 pl-2 py-2' : 'pl-0 pr-2 py-2'}`}>
                     {renderPanel(activePanelId)}
                 </div>
             </div>
+        ) : null;
+
+        return (
+            <div
+                key={side}
+                className={`flex-none flex min-h-0 ${isRight ? 'flex-row-reverse' : 'flex-row'}`}
+            >
+                {rail}
+                {content}
+            </div>
         );
-    }, [panelLayout.activeTabBySide, renderPanel, visiblePanelIdsBySide]);
+    }, [
+        panelIdsBySide,
+        panelLayout,
+        dragState,
+        dropPreviewSide,
+        startDrag,
+        handlePanelIconClick,
+        renderPanel,
+        windowWidth
+    ]);
+
+    // ─────────────────────────────────────────────────────────────────────────
 
     return (
         <div className="h-screen flex flex-col overflow-hidden bg-gray-100">
@@ -260,12 +458,18 @@ const TileGridCanvas = () => {
             />
 
             {/* Main Content */}
-            <div className="flex-1 flex min-h-0 p-4 gap-4 overflow-hidden items-stretch">
-
-                {renderPanelsForSide('left')}
+            <div
+                ref={mainContentRef}
+                className="flex-1 flex min-h-0 overflow-hidden bg-gray-100"
+            >
+                {renderSide('left')}
 
                 {/* Grid Canvas */}
-                <div className="flex-1 flex flex-col min-w-0 bg-white rounded-lg shadow-lg p-4">
+                <div className={`
+                    flex-1 flex flex-col min-w-0 bg-white rounded-lg shadow-lg p-4 my-2
+                    transition-all
+                    ${dropPreviewSide ? 'ring-2 ring-blue-300 ring-offset-1' : ''}
+                `}>
                     <div className="flex items-center justify-between mb-2">
                         <h2 className="text-lg font-semibold text-gray-700">System Diagram</h2>
                         {fileOps.currentFileName && (
@@ -455,8 +659,26 @@ const TileGridCanvas = () => {
                     </div>
                 </div>
 
-                {renderPanelsForSide('right')}
+                {renderSide('right')}
             </div>
+
+            {/* Drag ghost overlay — follows cursor while dragging a panel icon */}
+            {dragState && (
+                <div
+                    className="fixed pointer-events-none z-50 bg-white border border-blue-400 rounded-lg px-3 py-2 text-gray-700 text-sm shadow-2xl flex items-center gap-2 opacity-95"
+                    style={{
+                        left: dragState.x + 12,
+                        top: dragState.y - 16,
+                        transform: 'none'
+                    }}
+                >
+                    <span>{PANEL_ICON[dragState.panelId]}</span>
+                    <span>{PANEL_TITLE[dragState.panelId]}</span>
+                    <span className="text-[10px] text-blue-500 ml-1">
+                        → {dropPreviewSide ?? '…'}
+                    </span>
+                </div>
+            )}
 
             {/* Dialogs */}
             {showNewFileDialog &&
