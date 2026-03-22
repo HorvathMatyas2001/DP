@@ -20,7 +20,33 @@ type ControlLayout = {
 
 const CONTROL_TEXT_CANDIDATES = ['ON', 'OFF', 'OPEN', 'CLOSED'];
 
-export const useTileLayout = (containerDim: ContainerDimensions, gridSize: GridSize) => {
+// Exported so components that receive layout as a prop can type it correctly
+export type TileLayoutResult = {
+    tileW: number;
+    tileH: number;
+    baseScale: number;
+    showWarningIndicator: boolean;
+    showErrorIndicator: boolean;
+    showLabel: boolean;
+    showVacuumBadge: boolean;
+    showVacuumText: boolean;
+    controlFontSize: number;
+    controlMinHeight: number;
+    controlMinWidth: number;
+    tileInnerPadding: number;
+    getControlLayout: (tile: Tile) => ControlLayout;
+    strokeColor: string;
+    strokeWidth: number;
+    tileGap: number;
+    pipeWidth: number;
+    pipeDepth: number;
+    labelLeftOffset: number;
+    statusBadgeSize: number;
+    statusBadgeRightOffset: number;
+    statusBadgeGap: number;
+};
+
+export const useTileLayout = (containerDim: ContainerDimensions, gridSize: GridSize): TileLayoutResult => {
     return useMemo(() => {
         const totalGapW = (gridSize.cols - 1) * CANVAS_CONFIG.ESTIMATED_GAP;
         const totalGapH = (gridSize.rows - 1) * CANVAS_CONFIG.ESTIMATED_GAP;

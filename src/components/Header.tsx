@@ -238,7 +238,6 @@ const Header = ({
                 </div>
 
                 <div className="ml-auto text-sm text-gray-300">
-                    Tile Grid Canvas
                 </div>
             </div>
         </div>
