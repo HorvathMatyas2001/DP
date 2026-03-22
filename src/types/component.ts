@@ -3,6 +3,7 @@ import type {VacuumState} from '../services/simulation/vacuumPolicy';
 export interface Component {
     id: string;
     name: string;
+    shortLabel: string;
     color: string;
     icon: string;
     minConnections: number;

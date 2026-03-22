@@ -1,4 +1,5 @@
 import {Grid} from '../../types';
+import {TilePosition} from '../../utils/graphTraversal.ts';
 
 export const VACUUM_STATES = {
     HIGH_VACUUM: 'vacuum',
@@ -9,37 +10,27 @@ export const VACUUM_STATES = {
 
 export type VacuumState = (typeof VACUUM_STATES)[keyof typeof VACUUM_STATES];
 
-type ConnectedTile = { row: number; col: number };
-
-export const getPumpVacuumLevel = (componentId?: string) => (
-    componentId === 'fore-vacuum' ? VACUUM_STATES.FORE_VACUUM : VACUUM_STATES.HIGH_VACUUM
-);
+export const getPumpVacuumLevel = (componentId?: string): VacuumState =>
+    componentId === 'fore-vacuum' ? VACUUM_STATES.FORE_VACUUM : VACUUM_STATES.HIGH_VACUUM;
 
 export const applySafePumpVacuum = (
     grid: Grid,
-    connectedTiles: ConnectedTile[],
-    componentId?: string
-) => {
+    connectedTiles: TilePosition[],
+    componentId?: string,
+): void => {
     const vacuumLevel = getPumpVacuumLevel(componentId);
-
     connectedTiles.forEach(({row, col}) => {
         grid[row][col].state.vacuum = vacuumLevel;
     });
 };
 
-export const applyUnsafeVacuum = (
-    grid: Grid,
-    connectedTiles: ConnectedTile[]
-) => {
+export const applyUnsafeVacuum = (grid: Grid, connectedTiles: TilePosition[]): void => {
     connectedTiles.forEach(({row, col}) => {
         grid[row][col].state.vacuum = VACUUM_STATES.Undefined;
     });
 };
 
-export const applyVentingVacuum = (
-    grid: Grid,
-    connectedTiles: ConnectedTile[]
-) => {
+export const applyVentingVacuum = (grid: Grid, connectedTiles: TilePosition[]): void => {
     connectedTiles.forEach(({row, col}) => {
         grid[row][col].state.vacuum = VACUUM_STATES.AIR;
     });

@@ -1,5 +1,6 @@
 import {useState} from 'react';
 import {open} from '@tauri-apps/plugin-dialog';
+import {DIMENSION_LIMITS} from '../utils/constants';
 
 interface NewFileDialogProps {
     onClose: () => void;
@@ -7,24 +8,16 @@ interface NewFileDialogProps {
 }
 
 const NewFileDialog = ({onClose, onCreate}: NewFileDialogProps) => {
-    // Dimension restrictions
-    const X_MIN_DIMENSION = 2;
-    const Y_MIN_DIMENSION = 2;
-    const X_MAX_DIMENSION = 10;
-    const Y_MAX_DIMENSION = 10;
-
     const [fileName, setFileName] = useState('');
     const [width, setWidth] = useState(8);
     const [height, setHeight] = useState(8);
     const [path, setPath] = useState('');
 
-    // Validation states
     const [fileNameError, setFileNameError] = useState('');
     const [widthError, setWidthError] = useState('');
     const [heightError, setHeightError] = useState('');
     const [pathError, setPathError] = useState('');
 
-    // Validate file name (alphanumeric only)
     const validateFileName = (name: string) => {
         if (!name.trim()) {
             setFileNameError('File name is required');
@@ -38,27 +31,24 @@ const NewFileDialog = ({onClose, onCreate}: NewFileDialogProps) => {
         return true;
     };
 
-    // Validate width
     const validateWidth = (w: number) => {
-        if (w < X_MIN_DIMENSION || w > X_MAX_DIMENSION) {
-            setWidthError(`Width must be between ${X_MIN_DIMENSION} and ${X_MAX_DIMENSION}`);
+        if (w < DIMENSION_LIMITS.X_MIN || w > DIMENSION_LIMITS.X_MAX) {
+            setWidthError(`Width must be between ${DIMENSION_LIMITS.X_MIN} and ${DIMENSION_LIMITS.X_MAX}`);
             return false;
         }
         setWidthError('');
         return true;
     };
 
-    // Validate height
     const validateHeight = (h: number) => {
-        if (h < Y_MIN_DIMENSION || h > Y_MAX_DIMENSION) {
-            setHeightError(`Height must be between ${Y_MIN_DIMENSION} and ${Y_MAX_DIMENSION}`);
+        if (h < DIMENSION_LIMITS.Y_MIN || h > DIMENSION_LIMITS.Y_MAX) {
+            setHeightError(`Height must be between ${DIMENSION_LIMITS.Y_MIN} and ${DIMENSION_LIMITS.Y_MAX}`);
             return false;
         }
         setHeightError('');
         return true;
     };
 
-    // Validate path
     const validatePath = (p: string) => {
         if (!p.trim()) {
             setPathError('Save location is required');
@@ -75,13 +65,13 @@ const NewFileDialog = ({onClose, onCreate}: NewFileDialogProps) => {
     };
 
     const handleWidthChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        const w = parseInt(e.target.value) || X_MIN_DIMENSION;
+        const w = parseInt(e.target.value) || DIMENSION_LIMITS.X_MIN;
         setWidth(w);
         validateWidth(w);
     };
 
     const handleHeightChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        const h = parseInt(e.target.value) || Y_MIN_DIMENSION;
+        const h = parseInt(e.target.value) || DIMENSION_LIMITS.Y_MIN;
         setHeight(h);
         validateHeight(h);
     };
@@ -110,7 +100,6 @@ const NewFileDialog = ({onClose, onCreate}: NewFileDialogProps) => {
     };
 
     const handleCreate = () => {
-        // Validate all fields
         const isFileNameValid = validateFileName(fileName);
         const isWidthValid = validateWidth(width);
         const isHeightValid = validateHeight(height);
@@ -120,12 +109,9 @@ const NewFileDialog = ({onClose, onCreate}: NewFileDialogProps) => {
             return;
         }
 
-        // Create the full file path
         const fullPath = path.endsWith('/') || path.endsWith('\\')
             ? `${path}${fileName}.json`
             : `${path}/${fileName}.json`;
-
-        console.log('Creating new file:', {fileName, width, height, path: fullPath});
 
         onCreate(fileName, width, height, fullPath);
         onClose();
@@ -139,9 +125,7 @@ const NewFileDialog = ({onClose, onCreate}: NewFileDialogProps) => {
                 <div className="space-y-4">
                     {/* File Name */}
                     <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1">
-                            File Name
-                        </label>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">File Name</label>
                         <input
                             type="text"
                             value={fileName}
@@ -153,14 +137,9 @@ const NewFileDialog = ({onClose, onCreate}: NewFileDialogProps) => {
                                     : 'border-gray-300 focus:ring-blue-500'
                             }`}
                         />
-                        {fileNameError && (
-                            <p className="text-red-500 text-xs mt-1">{fileNameError}</p>
-                        )}
-                        {!fileNameError && (
-                            <p className="text-gray-500 text-xs mt-1">
-                                Only alphanumeric characters (a-z, A-Z, 0-9)
-                            </p>
-                        )}
+                        <p className={`text-xs mt-1 ${fileNameError ? 'text-red-500' : 'text-gray-500'}`}>
+                            {fileNameError || 'Only alphanumeric characters (a-z, A-Z, 0-9)'}
+                        </p>
                     </div>
 
                     {/* Board Size X */}
@@ -172,22 +151,17 @@ const NewFileDialog = ({onClose, onCreate}: NewFileDialogProps) => {
                             type="number"
                             value={width}
                             onChange={handleWidthChange}
-                            min={X_MIN_DIMENSION}
-                            max={X_MAX_DIMENSION}
+                            min={DIMENSION_LIMITS.X_MIN}
+                            max={DIMENSION_LIMITS.X_MAX}
                             className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 ${
                                 widthError
                                     ? 'border-red-500 focus:ring-red-500 text-red-600'
                                     : 'border-gray-300 focus:ring-blue-500'
                             }`}
                         />
-                        {widthError && (
-                            <p className="text-red-500 text-xs mt-1">{widthError}</p>
-                        )}
-                        {!widthError && (
-                            <p className="text-gray-500 text-xs mt-1">
-                                Range: {X_MIN_DIMENSION} - {X_MAX_DIMENSION}
-                            </p>
-                        )}
+                        <p className={`text-xs mt-1 ${widthError ? 'text-red-500' : 'text-gray-500'}`}>
+                            {widthError || `Range: ${DIMENSION_LIMITS.X_MIN} - ${DIMENSION_LIMITS.X_MAX}`}
+                        </p>
                     </div>
 
                     {/* Board Size Y */}
@@ -199,29 +173,22 @@ const NewFileDialog = ({onClose, onCreate}: NewFileDialogProps) => {
                             type="number"
                             value={height}
                             onChange={handleHeightChange}
-                            min={Y_MIN_DIMENSION}
-                            max={Y_MAX_DIMENSION}
+                            min={DIMENSION_LIMITS.Y_MIN}
+                            max={DIMENSION_LIMITS.Y_MAX}
                             className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 ${
                                 heightError
                                     ? 'border-red-500 focus:ring-red-500 text-red-600'
                                     : 'border-gray-300 focus:ring-blue-500'
                             }`}
                         />
-                        {heightError && (
-                            <p className="text-red-500 text-xs mt-1">{heightError}</p>
-                        )}
-                        {!heightError && (
-                            <p className="text-gray-500 text-xs mt-1">
-                                Range: {Y_MIN_DIMENSION} - {Y_MAX_DIMENSION}
-                            </p>
-                        )}
+                        <p className={`text-xs mt-1 ${heightError ? 'text-red-500' : 'text-gray-500'}`}>
+                            {heightError || `Range: ${DIMENSION_LIMITS.Y_MIN} - ${DIMENSION_LIMITS.Y_MAX}`}
+                        </p>
                     </div>
 
                     {/* File Location */}
                     <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1">
-                            Save Location
-                        </label>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">Save Location</label>
                         <div className="flex gap-2">
                             <input
                                 type="text"
@@ -242,13 +209,10 @@ const NewFileDialog = ({onClose, onCreate}: NewFileDialogProps) => {
                                 📁
                             </button>
                         </div>
-                        {pathError && (
-                            <p className="text-red-500 text-xs mt-1">{pathError}</p>
-                        )}
+                        {pathError && <p className="text-red-500 text-xs mt-1">{pathError}</p>}
                     </div>
                 </div>
 
-                {/* Action Buttons */}
                 <div className="flex gap-3 mt-6">
                     <button
                         onClick={handleCreate}

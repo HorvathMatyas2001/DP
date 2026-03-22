@@ -2,17 +2,6 @@ import {Component, ComponentState} from '../types';
 import {VACUUM_STATES} from '../services/simulation/vacuumPolicy';
 import {getDefaultControlStateForComponent} from './componentMetadata';
 
-const TILE_LABELS: Record<string, string> = {
-    'fore-vacuum': 'F.P',
-    'hv-pump': 'H.V.P',
-    'pumping-stand': 'P.S',
-    valve: 'VLV',
-    'venting-valve': 'V.V',
-    chamber: 'CHM',
-    gauge: 'G',
-    pipe: 'P'
-};
-
 const VACUUM_STYLE: Record<ComponentState['vacuum'], { label: string; color: string; textColor: string }> = {
     [VACUUM_STATES.AIR]: {label: 'Air', color: '#7faefd', textColor: '#111827'},
     [VACUUM_STATES.FORE_VACUUM]: {label: 'Forevacuum', color: '#4a6180', textColor: '#ffffff'},
@@ -24,12 +13,7 @@ export const getDefaultControlState = (component: Component | null): ComponentSt
     getDefaultControlStateForComponent(component?.id)
 );
 
-export const getTileLabel = (component: Component, useShortLabel = true): string => {
-    if (!useShortLabel) {
-        return component.name;
-    }
-
-    return TILE_LABELS[component.id] ?? component.name;
-};
+export const getTileLabel = (component: Component, useShortLabel = true): string =>
+    useShortLabel ? component.shortLabel : component.name;
 
 export const getVacuumDisplay = (vacuumState: ComponentState['vacuum']) => VACUUM_STYLE[vacuumState];

@@ -11,63 +11,11 @@ import {useFileOperations} from '../hooks/useFileOperations';
 import {useTileLayout} from '../hooks/useTileLayout';
 import {useGridInteractions} from '../hooks/useGridInteractions';
 import {useTileGridFileController} from '../hooks/useTileGridFileController';
+import {usePanelDragDrop, DEFAULT_PANEL_LAYOUT, getPanelWidth, PANEL_TITLE, PANEL_ICON, RAIL_WIDTH} from '../hooks/usePanelDragDrop';
 import {Component, PanelId, PanelLayoutState, PanelSide, TilePosition} from '../types';
 import {COMPONENTS} from '../utils/constants';
 import {createValidationErrorMap} from '../utils/validationHelpers';
 import {getControlFlickerTiles, validateGrid} from '../services/simulationService';
-
-// ─── Panel layout defaults ────────────────────────────────────────────────────
-
-const DEFAULT_PANEL_LAYOUT: PanelLayoutState = {
-    panels: {
-        componentPalette: {side: 'left', minimized: false, order: 0},
-        infoPanel: {side: 'right', minimized: false, order: 0}
-    },
-    activeTabBySide: {left: 'componentPalette', right: 'infoPanel'}
-};
-
-const PANEL_WIDTH_FULL: Record<PanelId, number> = {
-    componentPalette: 220,
-    infoPanel: 280
-};
-
-const PANEL_WIDTH_SM: Record<PanelId, number> = {
-    componentPalette: 140,
-    infoPanel: 160
-};
-
-const PANEL_WIDTH_MD: Record<PanelId, number> = {
-    componentPalette: 180,
-    infoPanel: 220
-};
-
-function getPanelWidth(panelId: PanelId, windowWidth: number): number {
-    if (windowWidth < 768) return PANEL_WIDTH_SM[panelId];
-    if (windowWidth < 1200) return PANEL_WIDTH_MD[panelId];
-    return PANEL_WIDTH_FULL[panelId];
-}
-
-const PANEL_TITLE: Record<PanelId, string> = {
-    componentPalette: 'Tools',
-    infoPanel: 'Info'
-};
-
-const PANEL_ICON: Record<PanelId, string> = {
-    componentPalette: '🧰',
-    infoPanel: 'ℹ️'
-};
-
-// ─── Ghost overlay shown while dragging ──────────────────────────────────────
-
-interface DragState {
-    panelId: PanelId;
-    x: number;
-    y: number;
-}
-
-const RAIL_WIDTH = 40;
-
-// ─────────────────────────────────────────────────────────────────────────────
 
 const TileGridCanvas = () => {
     const containerRef = useRef<HTMLDivElement>(null);
@@ -80,10 +28,6 @@ const TileGridCanvas = () => {
     const [selectedComponent, setSelectedComponent] = useState<Component | null | undefined>(undefined);
     const [selectedTile, setSelectedTile] = useState<TilePosition | null>(null);
     const [panelLayout, setPanelLayout] = useState<PanelLayoutState>(DEFAULT_PANEL_LAYOUT);
-
-    const [dragState, setDragState] = useState<DragState | null>(null);
-    const [dropPreviewSide, setDropPreviewSide] = useState<PanelSide | null>(null);
-    const dragStateRef = useRef<DragState | null>(null);
 
     const gridHook = useGrid(8, 8);
     const fileOps = useFileOperations();
@@ -98,31 +42,24 @@ const TileGridCanvas = () => {
             .some(({row, col}) => row === selectedTile.row && col === selectedTile.col);
     }, [gridHook.grid, gridHook.lastControlChange, selectedTile]);
 
-    const {
-        handleMouseDown,
-        handleMouseMove,
-        handleMouseUp,
-        handleRightClick,
-        handleControlClick
-    } = useGridInteractions({gridHook, selectedComponent, setSelectedTile});
+    const {handleMouseDown, handleMouseMove, handleMouseUp, handleRightClick, handleControlClick} =
+        useGridInteractions({gridHook, selectedComponent, setSelectedTile});
 
-    const {
-        handleCreateNewFile,
-        handleSave,
-        handleSaveAs,
-        handleOpen
-    } = useTileGridFileController({
-        fileOps,
-        gridHook,
-        setShowSaveAsDialog,
-        setShowOpenFileDialog,
-        setSelectedComponent
-    });
+    const {handleCreateNewFile, handleSave, handleSaveAs, handleOpen} =
+        useTileGridFileController({
+            fileOps,
+            gridHook,
+            setShowSaveAsDialog,
+            setShowOpenFileDialog,
+            setSelectedComponent,
+        });
+
+    // ── Container resize tracking ─────────────────────────────────────────────
 
     useLayoutEffect(() => {
         const el = containerRef.current;
         if (!el) return;
-        const observer = new ResizeObserver((entries) => {
+        const observer = new ResizeObserver(entries => {
             const entry = entries[0];
             if (entry) setContainerDim({width: entry.contentRect.width, height: entry.contentRect.height});
         });
@@ -137,6 +74,8 @@ const TileGridCanvas = () => {
         return () => window.removeEventListener('resize', onResize);
     }, []);
 
+    // ── Grid dimension actions ────────────────────────────────────────────────
+
     const handleRemoveColumn = useCallback((direction: 'left' | 'right') => {
         const success = direction === 'left' ? gridHook.removeColumnLeft() : gridHook.removeColumnRight();
         if (!success) alert('Cannot remove: Grid must have at least 1 column');
@@ -147,9 +86,7 @@ const TileGridCanvas = () => {
         if (!success) alert('Cannot remove: Grid must have at least 1 row');
     }, [gridHook]);
 
-    const selectedTileData = selectedTile ? gridHook.grid[selectedTile.row]?.[selectedTile.col] : null;
-
-    // ── Panel layout helpers ───────────────────────────────────────────────────
+    // ── Panel layout helpers ──────────────────────────────────────────────────
 
     const panelIdsBySide = useMemo<Record<PanelSide, PanelId[]>>(() => {
         const sides: Record<PanelSide, PanelId[]> = {left: [], right: []};
@@ -167,9 +104,9 @@ const TileGridCanvas = () => {
                 ...current,
                 panels: {
                     ...current.panels,
-                    [panelId]: {...current.panels[panelId], side: targetSide, minimized: false, order: targetOrder}
+                    [panelId]: {...current.panels[panelId], side: targetSide, minimized: false, order: targetOrder},
                 },
-                activeTabBySide: {...current.activeTabBySide, [targetSide]: panelId}
+                activeTabBySide: {...current.activeTabBySide, [targetSide]: panelId},
             };
         });
     }, []);
@@ -183,62 +120,27 @@ const TileGridCanvas = () => {
                 return {
                     ...current,
                     panels: {...current.panels, [panelId]: {...panel, minimized: true}},
-                    activeTabBySide: {...current.activeTabBySide, [side]: null as unknown as PanelId}
-                };
-            } else {
-                return {
-                    ...current,
-                    panels: {...current.panels, [panelId]: {...panel, minimized: false}},
-                    activeTabBySide: {...current.activeTabBySide, [side]: panelId}
+                    activeTabBySide: {...current.activeTabBySide, [side]: null as unknown as PanelId},
                 };
             }
+            return {
+                ...current,
+                panels: {...current.panels, [panelId]: {...panel, minimized: false}},
+                activeTabBySide: {...current.activeTabBySide, [side]: panelId},
+            };
         });
     }, []);
 
-    // ── Pointer-based drag & drop ──────────────────────────────────────────────
+    // ── Drag & drop ───────────────────────────────────────────────────────────
 
-    const getSideFromClientX = useCallback((clientX: number): PanelSide => {
-        if (!mainContentRef.current) return 'left';
-        const bounds = mainContentRef.current.getBoundingClientRect();
-        return clientX < bounds.left + bounds.width / 2 ? 'left' : 'right';
-    }, []);
+    const {dragState, dropPreviewSide, startDrag} = usePanelDragDrop({
+        mainContentRef,
+        movePanelToSide,
+    });
 
-    const startDrag = useCallback((panelId: PanelId, e: React.PointerEvent) => {
-        const startX = e.clientX;
-        const startY = e.clientY;
-        let moved = false;
-        const state: DragState = {panelId, x: startX, y: startY};
-        dragStateRef.current = null;
+    // ── Panel rendering ───────────────────────────────────────────────────────
 
-        const onMove = (ev: PointerEvent) => {
-            const dx = Math.abs(ev.clientX - startX);
-            const dy = Math.abs(ev.clientY - startY);
-            if (!moved && (dx > 6 || dy > 6)) {
-                moved = true;
-                dragStateRef.current = state;
-                setDragState({panelId, x: ev.clientX, y: ev.clientY});
-            }
-            if (moved) {
-                dragStateRef.current = {panelId, x: ev.clientX, y: ev.clientY};
-                setDragState({panelId, x: ev.clientX, y: ev.clientY});
-                setDropPreviewSide(getSideFromClientX(ev.clientX));
-            }
-        };
-
-        const onUp = (ev: PointerEvent) => {
-            window.removeEventListener('pointermove', onMove);
-            window.removeEventListener('pointerup', onUp);
-            if (moved) movePanelToSide(panelId, getSideFromClientX(ev.clientX));
-            dragStateRef.current = null;
-            setDragState(null);
-            setDropPreviewSide(null);
-        };
-
-        window.addEventListener('pointermove', onMove);
-        window.addEventListener('pointerup', onUp);
-    }, [getSideFromClientX, movePanelToSide]);
-
-    // ── Render helpers ─────────────────────────────────────────────────────────
+    const selectedTileData = selectedTile ? gridHook.grid[selectedTile.row]?.[selectedTile.col] : null;
 
     const renderPanel = useCallback((panelId: PanelId) => {
         if (panelId === 'componentPalette') {
@@ -259,7 +161,7 @@ const TileGridCanvas = () => {
                 tile={selectedTileData}
                 validationErrors={errorLookup}
                 isControlFlickering={isSelectedTileFlickering}
-                onControlClick={(e) => selectedTile && handleControlClick(selectedTile.row, selectedTile.col, e)}
+                onControlClick={e => selectedTile && handleControlClick(selectedTile.row, selectedTile.col, e)}
             />
         );
     }, [errorLookup, gridHook.clearGrid, handleControlClick, isSelectedTileFlickering, selectedComponent, selectedTile, selectedTileData]);
@@ -276,10 +178,9 @@ const TileGridCanvas = () => {
             return null;
         })();
 
-        const showContent = activePanelId !== null;
-        const contentWidth = activePanelId ? getPanelWidth(activePanelId, windowWidth) : 0;
         const isRight = side === 'right';
         const isDropTarget = dragState !== null && dropPreviewSide === side;
+        const contentWidth = activePanelId ? getPanelWidth(activePanelId, windowWidth) : 0;
 
         const rail = (
             <div
@@ -292,7 +193,7 @@ const TileGridCanvas = () => {
                         <button
                             key={panelId}
                             title={`${PANEL_TITLE[panelId]} — drag to move`}
-                            onPointerDown={(e) => { e.preventDefault(); startDrag(panelId, e); }}
+                            onPointerDown={e => { e.preventDefault(); startDrag(panelId, e); }}
                             onClick={() => handlePanelIconClick(panelId)}
                             className={`relative w-8 h-8 rounded flex items-center justify-center text-base cursor-pointer select-none transition-all ${visible ? 'bg-blue-100 text-blue-700 shadow-sm' : 'text-gray-400 hover:bg-gray-100 hover:text-gray-700'}`}
                         >
@@ -309,7 +210,7 @@ const TileGridCanvas = () => {
             </div>
         );
 
-        const content = showContent && activePanelId ? (
+        const content = activePanelId ? (
             <div className="flex-none flex flex-col min-h-0" style={{width: contentWidth}}>
                 <div className={`flex-1 min-h-0 ${isRight ? 'pr-0 pl-2 py-2' : 'pl-0 pr-2 py-2'}`}>
                     {renderPanel(activePanelId)}
@@ -323,7 +224,10 @@ const TileGridCanvas = () => {
                 {content}
             </div>
         );
-    }, [panelIdsBySide, panelLayout, dragState, dropPreviewSide, startDrag, handlePanelIconClick, renderPanel, windowWidth]);
+    }, [
+        panelIdsBySide, panelLayout, dragState, dropPreviewSide,
+        startDrag, handlePanelIconClick, renderPanel, windowWidth,
+    ]);
 
     // ─────────────────────────────────────────────────────────────────────────
 
@@ -347,7 +251,7 @@ const TileGridCanvas = () => {
             <div ref={mainContentRef} className="flex-1 flex min-h-0 overflow-hidden bg-gray-100">
                 {renderSide('left')}
 
-                {/* Grid Canvas */}
+                {/* Grid canvas */}
                 <div className={`flex-1 flex flex-col min-w-0 bg-white rounded-lg shadow-lg p-4 my-2 transition-all ${dropPreviewSide ? 'ring-2 ring-blue-300 ring-offset-1' : ''}`}>
                     <div className="flex items-center justify-between mb-2">
                         <h2 className="text-lg font-semibold text-gray-700">System Diagram</h2>
@@ -392,8 +296,9 @@ const TileGridCanvas = () => {
                 </div>
             )}
 
-            {/* Dialogs */}
-            {showNewFileDialog && <NewFileDialog onClose={() => setShowNewFileDialog(false)} onCreate={handleCreateNewFile} />}
+            {showNewFileDialog && (
+                <NewFileDialog onClose={() => setShowNewFileDialog(false)} onCreate={handleCreateNewFile} />
+            )}
             {showSaveAsDialog && (
                 <SaveAsDialog
                     initialFileName={fileOps.currentFileName || 'untitled'}
@@ -402,10 +307,7 @@ const TileGridCanvas = () => {
                 />
             )}
             {showOpenFileDialog && (
-                <OpenFileDialog
-                    onClose={() => setShowOpenFileDialog(false)}
-                    onOpen={handleOpen}
-                />
+                <OpenFileDialog onClose={() => setShowOpenFileDialog(false)} onOpen={handleOpen} />
             )}
         </div>
     );
