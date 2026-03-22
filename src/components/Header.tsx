@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 
 interface HeaderProps {
     onNew: () => void;
@@ -34,8 +34,28 @@ const Header = ({
     const [showAddMenu, setShowAddMenu] = useState(false);
     const [showRemoveMenu, setShowRemoveMenu] = useState(false);
 
+    const headerRef = useRef<HTMLDivElement>(null);
+
+    const closeAll = () => {
+        setShowFileMenu(false);
+        setShowEditMenu(false);
+        setShowAddMenu(false);
+        setShowRemoveMenu(false);
+    };
+
+    useEffect(() => {
+        const handleClickOutside = (e: MouseEvent) => {
+            if (headerRef.current && !headerRef.current.contains(e.target as Node)) {
+                closeAll();
+            }
+        };
+
+        document.addEventListener('mousedown', handleClickOutside);
+        return () => document.removeEventListener('mousedown', handleClickOutside);
+    }, []);
+
     return (
-        <div className="bg-gray-800 text-white shadow-lg">
+        <div ref={headerRef} className="bg-gray-800 text-white shadow-lg">
             <div className="flex items-center px-4 py-2">
                 {/* File Menu */}
                 <div className="relative">
@@ -51,37 +71,25 @@ const Header = ({
                     {showFileMenu && (
                         <div className="absolute left-0 mt-1 w-48 bg-white text-gray-800 rounded shadow-lg z-50">
                             <button
-                                onClick={() => {
-                                    onNew();
-                                    setShowFileMenu(false);
-                                }}
+                                onClick={() => { onNew(); closeAll(); }}
                                 className="w-full text-left px-4 py-2 hover:bg-gray-100"
                             >
                                 New
                             </button>
                             <button
-                                onClick={() => {
-                                    onOpen();
-                                    setShowFileMenu(false);
-                                }}
+                                onClick={() => { onOpen(); closeAll(); }}
                                 className="w-full text-left px-4 py-2 hover:bg-gray-100"
                             >
                                 Open
                             </button>
                             <button
-                                onClick={() => {
-                                    onSave();
-                                    setShowFileMenu(false);
-                                }}
+                                onClick={() => { onSave(); closeAll(); }}
                                 className="w-full text-left px-4 py-2 hover:bg-gray-100"
                             >
                                 Save
                             </button>
                             <button
-                                onClick={() => {
-                                    onSaveAs();
-                                    setShowFileMenu(false);
-                                }}
+                                onClick={() => { onSaveAs(); closeAll(); }}
                                 className="w-full text-left px-4 py-2 hover:bg-gray-100"
                             >
                                 Save As
@@ -116,8 +124,7 @@ const Header = ({
                                 onMouseEnter={() => setShowAddMenu(true)}
                                 onMouseLeave={() => setShowAddMenu(false)}
                             >
-                                <button
-                                    className="w-full text-left px-4 py-2 hover:bg-gray-100 flex justify-between items-center">
+                                <button className="w-full text-left px-4 py-2 hover:bg-gray-100 flex justify-between items-center">
                                     Add
                                     <span>▶</span>
                                 </button>
@@ -128,44 +135,16 @@ const Header = ({
                                         onMouseEnter={() => setShowAddMenu(true)}
                                         onMouseLeave={() => setShowAddMenu(false)}
                                     >
-                                        <button
-                                            onClick={() => {
-                                                onAddColumnLeft();
-                                                setShowEditMenu(false);
-                                                setShowAddMenu(false);
-                                            }}
-                                            className="w-full text-left px-4 py-2 hover:bg-gray-100"
-                                        >
+                                        <button onClick={() => { onAddColumnLeft(); closeAll(); }} className="w-full text-left px-4 py-2 hover:bg-gray-100">
                                             Column to Left
                                         </button>
-                                        <button
-                                            onClick={() => {
-                                                onAddColumnRight();
-                                                setShowEditMenu(false);
-                                                setShowAddMenu(false);
-                                            }}
-                                            className="w-full text-left px-4 py-2 hover:bg-gray-100"
-                                        >
+                                        <button onClick={() => { onAddColumnRight(); closeAll(); }} className="w-full text-left px-4 py-2 hover:bg-gray-100">
                                             Column to Right
                                         </button>
-                                        <button
-                                            onClick={() => {
-                                                onAddRowTop();
-                                                setShowEditMenu(false);
-                                                setShowAddMenu(false);
-                                            }}
-                                            className="w-full text-left px-4 py-2 hover:bg-gray-100"
-                                        >
+                                        <button onClick={() => { onAddRowTop(); closeAll(); }} className="w-full text-left px-4 py-2 hover:bg-gray-100">
                                             Row to Top
                                         </button>
-                                        <button
-                                            onClick={() => {
-                                                onAddRowBottom();
-                                                setShowEditMenu(false);
-                                                setShowAddMenu(false);
-                                            }}
-                                            className="w-full text-left px-4 py-2 hover:bg-gray-100"
-                                        >
+                                        <button onClick={() => { onAddRowBottom(); closeAll(); }} className="w-full text-left px-4 py-2 hover:bg-gray-100">
                                             Row to Bottom
                                         </button>
                                     </div>
@@ -178,8 +157,7 @@ const Header = ({
                                 onMouseEnter={() => setShowRemoveMenu(true)}
                                 onMouseLeave={() => setShowRemoveMenu(false)}
                             >
-                                <button
-                                    className="w-full text-left px-4 py-2 hover:bg-gray-100 flex justify-between items-center">
+                                <button className="w-full text-left px-4 py-2 hover:bg-gray-100 flex justify-between items-center">
                                     Remove
                                     <span>▶</span>
                                 </button>
@@ -190,44 +168,16 @@ const Header = ({
                                         onMouseEnter={() => setShowRemoveMenu(true)}
                                         onMouseLeave={() => setShowRemoveMenu(false)}
                                     >
-                                        <button
-                                            onClick={() => {
-                                                onRemoveColumnLeft();
-                                                setShowEditMenu(false);
-                                                setShowRemoveMenu(false);
-                                            }}
-                                            className="w-full text-left px-4 py-2 hover:bg-gray-100"
-                                        >
+                                        <button onClick={() => { onRemoveColumnLeft(); closeAll(); }} className="w-full text-left px-4 py-2 hover:bg-gray-100">
                                             Column from Left
                                         </button>
-                                        <button
-                                            onClick={() => {
-                                                onRemoveColumnRight();
-                                                setShowEditMenu(false);
-                                                setShowRemoveMenu(false);
-                                            }}
-                                            className="w-full text-left px-4 py-2 hover:bg-gray-100"
-                                        >
+                                        <button onClick={() => { onRemoveColumnRight(); closeAll(); }} className="w-full text-left px-4 py-2 hover:bg-gray-100">
                                             Column from Right
                                         </button>
-                                        <button
-                                            onClick={() => {
-                                                onRemoveRowTop();
-                                                setShowEditMenu(false);
-                                                setShowRemoveMenu(false);
-                                            }}
-                                            className="w-full text-left px-4 py-2 hover:bg-gray-100"
-                                        >
+                                        <button onClick={() => { onRemoveRowTop(); closeAll(); }} className="w-full text-left px-4 py-2 hover:bg-gray-100">
                                             Row from Top
                                         </button>
-                                        <button
-                                            onClick={() => {
-                                                onRemoveRowBottom();
-                                                setShowEditMenu(false);
-                                                setShowRemoveMenu(false);
-                                            }}
-                                            className="w-full text-left px-4 py-2 hover:bg-gray-100"
-                                        >
+                                        <button onClick={() => { onRemoveRowBottom(); closeAll(); }} className="w-full text-left px-4 py-2 hover:bg-gray-100">
                                             Row from Bottom
                                         </button>
                                     </div>
@@ -237,8 +187,7 @@ const Header = ({
                     )}
                 </div>
 
-                <div className="ml-auto text-sm text-gray-300">
-                </div>
+                <div className="ml-auto text-sm text-gray-300" />
             </div>
         </div>
     );
