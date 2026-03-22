@@ -14,7 +14,7 @@ import {useTileGridFileController} from '../hooks/useTileGridFileController';
 import {Component, PanelId, PanelLayoutState, PanelSide, TilePosition} from '../types';
 import {COMPONENTS} from '../utils/constants';
 import {createValidationErrorMap} from '../utils/validationHelpers';
-import {validateGrid} from '../services/simulationService';
+import {getControlFlickerTiles, validateGrid} from '../services/simulationService';
 
 // ─── Panel layout defaults ────────────────────────────────────────────────────
 
@@ -91,6 +91,12 @@ const TileGridCanvas = () => {
     const gridErrors = useMemo(() => validateGrid(gridHook.grid), [gridHook.grid]);
     const errorLookup = useMemo(() => createValidationErrorMap(gridErrors), [gridErrors]);
     const layout = useTileLayout(containerDim, gridHook.gridSize);
+
+    const isSelectedTileFlickering = useMemo(() => {
+        if (!selectedTile) return false;
+        return getControlFlickerTiles(gridHook.grid, gridHook.lastControlChange)
+            .some(({row, col}) => row === selectedTile.row && col === selectedTile.col);
+    }, [gridHook.grid, gridHook.lastControlChange, selectedTile]);
 
     const {
         handleMouseDown,
@@ -252,10 +258,11 @@ const TileGridCanvas = () => {
                 selectedTile={selectedTile}
                 tile={selectedTileData}
                 validationErrors={errorLookup}
+                isControlFlickering={isSelectedTileFlickering}
                 onControlClick={(e) => selectedTile && handleControlClick(selectedTile.row, selectedTile.col, e)}
             />
         );
-    }, [errorLookup, gridHook.clearGrid, handleControlClick, selectedComponent, selectedTile, selectedTileData]);
+    }, [errorLookup, gridHook.clearGrid, handleControlClick, isSelectedTileFlickering, selectedComponent, selectedTile, selectedTileData]);
 
     const renderSide = useCallback((side: PanelSide) => {
         const panelIds = panelIdsBySide[side];

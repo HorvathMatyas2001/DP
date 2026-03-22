@@ -9,14 +9,16 @@ interface InfoPanelProps {
     selectedTile: TilePosition | null;
     tile: Tile | null;
     validationErrors: ValidationErrorMap;
+    isControlFlickering: boolean;
     onControlClick: (e: React.MouseEvent) => void;
-    className?: string
+    className?: string;
 }
 
 const InfoPanel: React.FC<InfoPanelProps> = ({
                                                  selectedTile,
                                                  tile,
                                                  validationErrors,
+                                                 isControlFlickering,
                                                  onControlClick,
                                                  className
                                              }) => {
@@ -35,11 +37,10 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
     const connectionCount = getConnectionCount(tile);
     const errors = getTileErrors(selectedTile.row, selectedTile.col, validationErrors);
 
-
     return (
         <div
             className={`bg-white rounded-lg shadow-lg flex flex-col border border-gray-200 overflow-hidden ${className || 'w-80'}`}>
-            {/* Header - Stays fixed at the top */}
+            {/* Header */}
             <div className="p-4 border-b border-gray-100 bg-gray-50/50 flex-none">
                 <h2 className="text-lg font-bold text-gray-700 truncate">Info Panel</h2>
             </div>
@@ -47,7 +48,7 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
             {/* Scrollable Content Area */}
             <div className="flex-1 overflow-y-auto p-4 space-y-6 scrollbar-thin scrollbar-thumb-gray-300">
 
-                {/* Component Preview - Scaled down for small screens */}
+                {/* Component Preview */}
                 <div className="flex flex-col items-center">
                     <div
                         className={`w-24 h-24 lg:w-32 lg:h-32 rounded-lg flex flex-col items-center justify-between border-2 lg:border-4 border-black shadow-md shrink-0 ${component.color}`}
@@ -67,7 +68,7 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
                             )}
                             {component.activeElement && (
                                 <div
-                                    className="px-1.5 py-0.5 border border-black rounded text-[9px] lg:text-xs font-bold text-white"
+                                    className={`px-1.5 py-0.5 border border-black rounded text-[9px] lg:text-xs font-bold text-white ${isControlFlickering ? 'control-flicker' : ''}`}
                                     style={{
                                         backgroundColor:
                                             (tile.state.control === 'on' || tile.state.control === 'open')
@@ -104,7 +105,7 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
                         {component.activeElement && (
                             <button
                                 onClick={onControlClick}
-                                className="w-full px-3 py-2 rounded-lg border border-gray-200 hover:bg-blue-50 hover:border-blue-300 transition-all flex flex-wrap justify-between items-center gap-2"
+                                className={`w-full px-3 py-2 rounded-lg border border-gray-200 hover:bg-blue-50 hover:border-blue-300 transition-all flex flex-wrap justify-between items-center gap-2 ${isControlFlickering ? 'control-flicker' : ''}`}
                             >
                                 <span className="text-xs font-medium text-gray-600">
                                     {isValve(component.id) ? 'Valve:' : 'Power:'}
@@ -139,27 +140,24 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
                         </div>
                         <div className="flex justify-between gap-2">
                             <span className="text-gray-500">Type:</span>
-                            <span
-                                className="font-medium italic truncate">{component.activeElement ? 'Active' : 'Passive'}</span>
+                            <span className="font-medium italic truncate">{component.activeElement ? 'Active' : 'Passive'}</span>
                         </div>
                     </div>
                 </div>
 
-                {/* Warnings & Errors - Enhanced for small screens */}
+                {/* Warnings */}
                 <div className="border-t pt-4">
                     <h3 className="font-bold text-xs uppercase tracking-wider text-yellow-600 mb-2 flex items-center gap-1">
                         <span>⚠️</span> Warnings
                     </h3>
                     <div className="space-y-2">
                         {connectionCount < component.minConnections && (
-                            <div
-                                className="bg-yellow-50 border border-yellow-200 rounded p-2 text-[10px] leading-tight text-yellow-800 break-words">
+                            <div className="bg-yellow-50 border border-yellow-200 rounded p-2 text-[10px] leading-tight text-yellow-800 break-words">
                                 <strong>Insufficient:</strong> {connectionCount}/{component.minConnections} required
                             </div>
                         )}
                         {connectionCount > component.maxConnections && (
-                            <div
-                                className="bg-yellow-50 border border-yellow-200 rounded p-2 text-[10px] leading-tight text-yellow-800 break-words">
+                            <div className="bg-yellow-50 border border-yellow-200 rounded p-2 text-[10px] leading-tight text-yellow-800 break-words">
                                 <strong>Limit exceeded:</strong> Max {component.maxConnections} allowed
                             </div>
                         )}
@@ -169,6 +167,7 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
                     </div>
                 </div>
 
+                {/* Errors */}
                 <div className="border-t pt-4 pb-2">
                     <h3 className="font-bold text-xs uppercase tracking-wider text-red-600 mb-2 flex items-center gap-1">
                         <span>❌</span> Errors
@@ -176,15 +175,12 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
                     <div className="space-y-1">
                         {errors.length > 0 ? (
                             errors.map((error, index) => (
-                                <div key={index}
-                                     className="bg-red-50 border border-red-200 rounded p-2 text-xs text-red-800">
+                                <div key={index} className="bg-red-50 border border-red-200 rounded p-2 text-xs text-red-800">
                                     {error}
                                 </div>
                             ))
                         ) : (
-                            <div className="text-xs text-gray-500 italic">
-                                No errors detected
-                            </div>
+                            <div className="text-xs text-gray-500 italic">No errors detected</div>
                         )}
                     </div>
                 </div>
