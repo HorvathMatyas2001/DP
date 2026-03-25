@@ -6,6 +6,7 @@ import {getControlFlickerTiles} from '../../services/simulationService';
 import {TilePosition} from '../../types';
 import {CANVAS_CONFIG} from '../../utils/constants';
 import GridTile from './GridTile';
+import {AppMode} from '../../types/appMode.ts';
 
 interface TileGridProps {
     grid: Grid;
@@ -18,6 +19,7 @@ interface TileGridProps {
     onMouseUp: (row: number, col: number, e: React.MouseEvent) => void;
     onContextMenu: (row: number, col: number, e: React.MouseEvent) => void;
     onControlClick: (row: number, col: number, e: React.MouseEvent) => void;
+    appMode: AppMode;
 }
 
 const TileGrid: React.FC<TileGridProps> = ({
@@ -31,6 +33,7 @@ const TileGrid: React.FC<TileGridProps> = ({
                                                onMouseUp,
                                                onContextMenu,
                                                onControlClick,
+                                               appMode,
                                            }) => {
     const controlFlickerKeySet = useMemo(() => new Set(
         getControlFlickerTiles(grid, lastControlChange).map(({row, col}) => `${row},${col}`)
@@ -86,6 +89,7 @@ const TileGrid: React.FC<TileGridProps> = ({
                         onMouseUp={onMouseUp}
                         onContextMenu={onContextMenu}
                         onControlClick={onControlClick}
+                        appMode={appMode}
                     />
                 ))
             )}

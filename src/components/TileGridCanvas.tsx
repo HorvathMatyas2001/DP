@@ -1,4 +1,4 @@
-import {useCallback, useLayoutEffect, useMemo, useRef, useState} from 'react';
+import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import Header from './Header';
 import NewFileDialog from './NewFileDialog';
 import SaveAsDialog from './SaveAsDialog';
@@ -12,10 +12,11 @@ import {useTileLayout} from '../hooks/useTileLayout';
 import {useGridInteractions} from '../hooks/useGridInteractions';
 import {useTileGridFileController} from '../hooks/useTileGridFileController';
 import {usePanelDragDrop, DEFAULT_PANEL_LAYOUT, getPanelWidth, PANEL_TITLE, PANEL_ICON, RAIL_WIDTH} from '../hooks/usePanelDragDrop';
-import {Component, PanelId, PanelLayoutState, PanelSide, TilePosition} from '../types';
+import {AppMode, Component, PanelId, PanelLayoutState, PanelSide, TilePosition} from '../types';
 import {COMPONENTS} from '../utils/constants';
 import {createValidationErrorMap} from '../utils/validationHelpers';
 import {getControlFlickerTiles, validateGrid} from '../services/simulationService';
+import {VACUUM_STATES} from '../services/simulation/vacuumPolicy';
 
 const TileGridCanvas = () => {
     const containerRef = useRef<HTMLDivElement>(null);
@@ -28,6 +29,7 @@ const TileGridCanvas = () => {
     const [selectedComponent, setSelectedComponent] = useState<Component | null | undefined>(undefined);
     const [selectedTile, setSelectedTile] = useState<TilePosition | null>(null);
     const [panelLayout, setPanelLayout] = useState<PanelLayoutState>(DEFAULT_PANEL_LAYOUT);
+    const [appMode, setAppMode] = useState<AppMode>('editor');
 
     const gridHook = useGrid(8, 8);
     const fileOps = useFileOperations();
@@ -42,8 +44,53 @@ const TileGridCanvas = () => {
             .some(({row, col}) => row === selectedTile.row && col === selectedTile.col);
     }, [gridHook.grid, gridHook.lastControlChange, selectedTile]);
 
+    // ── Mode toggle ───────────────────────────────────────────────────────────
+
+    const resetGridVacuumToAir = useCallback(() => {
+        gridHook.setGrid(prev =>
+            prev.map(row =>
+                row.map(tile => ({
+                    ...tile,
+                    connections: {...tile.connections},
+                    state: {
+                        ...tile.state,
+                        vacuum: VACUUM_STATES.AIR,
+                        // Also reset control states to defaults
+                        control: tile.component?.activeElement
+                            ? (tile.component.id === 'valve' || tile.component.id === 'venting-valve'
+                                ? 'closed'
+                                : 'off')
+                            : tile.state.control,
+                    }
+                }))
+            )
+        );
+    }, [gridHook]);
+
+    const handleToggleMode = useCallback(() => {
+        if (appMode === 'editor') {
+            setAppMode('simulation');
+        } else {
+            // Exit simulation: reset all vacuum to air and controls to default
+            resetGridVacuumToAir();
+            setAppMode('editor');
+        }
+    }, [appMode, resetGridVacuumToAir]);
+
+    // Escape key exits simulation mode
+    useEffect(() => {
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape' && appMode === 'simulation') {
+                resetGridVacuumToAir();
+                setAppMode('editor');
+            }
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [appMode, resetGridVacuumToAir]);
+
     const {handleMouseDown, handleMouseMove, handleMouseUp, handleRightClick, handleControlClick} =
-        useGridInteractions({gridHook, selectedComponent, setSelectedTile});
+        useGridInteractions({gridHook, selectedComponent, setSelectedTile, appMode});
 
     const {handleCreateNewFile, handleSave, handleSaveAs, handleOpen} =
         useTileGridFileController({
@@ -148,9 +195,10 @@ const TileGridCanvas = () => {
                 <ComponentPalette
                     className="h-full"
                     components={COMPONENTS}
-                    selectedComponent={selectedComponent}
-                    onSelectComponent={setSelectedComponent}
-                    onClearGrid={gridHook.clearGrid}
+                    selectedComponent={appMode === 'simulation' ? undefined : selectedComponent}
+                    onSelectComponent={appMode === 'simulation' ? () => {} : setSelectedComponent}
+                    onClearGrid={appMode === 'simulation' ? () => {} : gridHook.clearGrid}
+                    disabled={appMode === 'simulation'}
                 />
             );
         }
@@ -161,10 +209,11 @@ const TileGridCanvas = () => {
                 tile={selectedTileData}
                 validationErrors={errorLookup}
                 isControlFlickering={isSelectedTileFlickering}
-                onControlClick={e => selectedTile && handleControlClick(selectedTile.row, selectedTile.col, e)}
+                onControlClick={e => selectedTile && appMode === 'simulation' && handleControlClick(selectedTile.row, selectedTile.col, e)}
+                appMode={appMode}
             />
         );
-    }, [errorLookup, gridHook.clearGrid, handleControlClick, isSelectedTileFlickering, selectedComponent, selectedTile, selectedTileData]);
+    }, [errorLookup, gridHook.clearGrid, handleControlClick, isSelectedTileFlickering, selectedComponent, selectedTile, selectedTileData, appMode]);
 
     const renderSide = useCallback((side: PanelSide) => {
         const panelIds = panelIdsBySide[side];
@@ -246,25 +295,37 @@ const TileGridCanvas = () => {
                 onRemoveColumnRight={() => handleRemoveColumn('right')}
                 onRemoveRowTop={() => handleRemoveRow('top')}
                 onRemoveRowBottom={() => handleRemoveRow('bottom')}
+                appMode={appMode}
+                onToggleMode={handleToggleMode}
             />
 
             <div ref={mainContentRef} className="flex-1 flex min-h-0 overflow-hidden bg-gray-100">
                 {renderSide('left')}
 
                 {/* Grid canvas */}
-                <div className={`flex-1 flex flex-col min-w-0 bg-white rounded-lg shadow-lg p-4 my-2 transition-all ${dropPreviewSide ? 'ring-2 ring-blue-300 ring-offset-1' : ''}`}>
+                <div className={`flex-1 flex flex-col min-w-0 bg-white rounded-lg shadow-lg p-4 my-2 transition-all ${dropPreviewSide ? 'ring-2 ring-blue-300 ring-offset-1' : ''} ${appMode === 'simulation' ? 'ring-2 ring-green-400/40' : ''}`}>
                     <div className="flex items-center justify-between mb-2">
                         <h2 className="text-lg font-semibold text-gray-700">System Diagram</h2>
-                        {fileOps.currentFileName && (
-                            <div className="text-xs text-gray-600">
-                                <span className="font-semibold">File:</span> {fileOps.currentFileName}.json
-                            </div>
-                        )}
+                        <div className="flex items-center gap-3">
+                            {appMode === 'simulation' && (
+                                <span className="text-xs text-green-600 font-medium flex items-center gap-1">
+                                    <span className="inline-block w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse" />
+                                    Simulation running
+                                </span>
+                            )}
+                            {fileOps.currentFileName && (
+                                <div className="text-xs text-gray-600">
+                                    <span className="font-semibold">File:</span> {fileOps.currentFileName}.json
+                                </div>
+                            )}
+                        </div>
                     </div>
 
                     <div
                         ref={containerRef}
-                        className="flex-1 bg-gray-200 rounded-lg overflow-hidden flex items-center justify-center"
+                        className={`flex-1 rounded-lg overflow-hidden flex items-center justify-center transition-colors ${
+                            appMode === 'simulation' ? 'bg-gray-900/5' : 'bg-gray-200'
+                        }`}
                     >
                         <TileGrid
                             grid={gridHook.grid}
@@ -277,6 +338,7 @@ const TileGridCanvas = () => {
                             onMouseUp={handleMouseUp}
                             onContextMenu={handleRightClick}
                             onControlClick={handleControlClick}
+                            appMode={appMode}
                         />
                     </div>
                 </div>

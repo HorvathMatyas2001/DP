@@ -1,4 +1,5 @@
 import {useEffect, useRef, useState} from 'react';
+import {AppMode} from '../types/appMode';
 
 interface HeaderProps {
     onNew: () => void;
@@ -13,6 +14,8 @@ interface HeaderProps {
     onRemoveColumnRight: () => void;
     onRemoveRowTop: () => void;
     onRemoveRowBottom: () => void;
+    appMode: AppMode;
+    onToggleMode: () => void;
 }
 
 const Header = ({
@@ -27,7 +30,9 @@ const Header = ({
                     onRemoveColumnLeft,
                     onRemoveColumnRight,
                     onRemoveRowTop,
-                    onRemoveRowBottom
+                    onRemoveRowBottom,
+                    appMode,
+                    onToggleMode,
                 }: HeaderProps) => {
     const [showFileMenu, setShowFileMenu] = useState(false);
     const [showEditMenu, setShowEditMenu] = useState(false);
@@ -54,6 +59,8 @@ const Header = ({
         return () => document.removeEventListener('mousedown', handleClickOutside);
     }, []);
 
+    const isSimulation = appMode === 'simulation';
+
     return (
         <div ref={headerRef} className="bg-gray-800 text-white shadow-lg">
             <div className="flex items-center px-4 py-2">
@@ -61,14 +68,16 @@ const Header = ({
                 <div className="relative">
                     <button
                         onClick={() => {
+                            if (isSimulation) return;
                             setShowFileMenu(!showFileMenu);
                             setShowEditMenu(false);
                         }}
-                        className="px-4 py-2 hover:bg-gray-700 rounded"
+                        className={`px-4 py-2 rounded transition-colors ${isSimulation ? 'text-gray-500 cursor-not-allowed' : 'hover:bg-gray-700'}`}
+                        disabled={isSimulation}
                     >
                         File
                     </button>
-                    {showFileMenu && (
+                    {showFileMenu && !isSimulation && (
                         <div className="absolute left-0 mt-1 w-48 bg-white text-gray-800 rounded shadow-lg z-50">
                             <button
                                 onClick={() => { onNew(); closeAll(); }}
@@ -109,14 +118,16 @@ const Header = ({
                 <div className="relative">
                     <button
                         onClick={() => {
+                            if (isSimulation) return;
                             setShowEditMenu(!showEditMenu);
                             setShowFileMenu(false);
                         }}
-                        className="px-4 py-2 hover:bg-gray-700 rounded"
+                        className={`px-4 py-2 rounded transition-colors ${isSimulation ? 'text-gray-500 cursor-not-allowed' : 'hover:bg-gray-700'}`}
+                        disabled={isSimulation}
                     >
                         Edit
                     </button>
-                    {showEditMenu && (
+                    {showEditMenu && !isSimulation && (
                         <div className="absolute left-0 mt-1 w-48 bg-white text-gray-800 rounded shadow-lg z-50">
                             {/* Add Submenu */}
                             <div
@@ -187,8 +198,51 @@ const Header = ({
                     )}
                 </div>
 
-                <div className="ml-auto text-sm text-gray-300" />
+                {/* Spacer */}
+                <div className="flex-1" />
+
+                {/* Mode indicator badge */}
+                <div className="flex items-center gap-3 mr-2">
+                    <span className={`text-xs font-semibold px-2 py-0.5 rounded-full border ${
+                        isSimulation
+                            ? 'bg-green-900/40 border-green-500 text-green-400'
+                            : 'bg-gray-700 border-gray-500 text-gray-400'
+                    }`}>
+                        {isSimulation ? 'SIMULATION' : 'EDITOR'}
+                    </span>
+
+                    {/* Run / Stop button */}
+                    <button
+                        onClick={onToggleMode}
+                        title={isSimulation ? 'Stop simulation (Esc)' : 'Run simulation'}
+                        className={`flex items-center justify-center w-8 h-8 rounded-full font-bold text-white transition-all shadow-md ${
+                            isSimulation
+                                ? 'bg-red-500 hover:bg-red-400 active:scale-95'
+                                : 'bg-green-500 hover:bg-green-400 active:scale-95'
+                        }`}
+                    >
+                        {isSimulation ? (
+                            /* Stop square */
+                            <span className="w-3 h-3 bg-white rounded-sm block" />
+                        ) : (
+                            /* Play triangle */
+                            <span
+                                className="block"
+                                style={{
+                                    width: 0,
+                                    height: 0,
+                                    borderTop: '5px solid transparent',
+                                    borderBottom: '5px solid transparent',
+                                    borderLeft: '9px solid white',
+                                    marginLeft: '2px',
+                                }}
+                            />
+                        )}
+                    </button>
+                </div>
             </div>
+
+
         </div>
     );
 };

@@ -8,6 +8,7 @@ import {createValidationErrorMap, getTileStatus} from '../../utils/validationHel
 import {isControllable, isValve, isVentingValve} from '../../utils/componentMetadata';
 import {getValveSegments, getValveSplitAxis} from '../../utils/valveVisualization';
 import {GridSize} from '../../types';
+import {AppMode} from '../../types/appMode.ts';
 
 interface GridTileProps {
     tile: Tile;
@@ -26,6 +27,7 @@ interface GridTileProps {
     onMouseUp: (row: number, col: number, e: React.MouseEvent) => void;
     onContextMenu: (row: number, col: number, e: React.MouseEvent) => void;
     onControlClick: (row: number, col: number, e: React.MouseEvent) => void;
+    appMode: AppMode;
 }
 
 const GridTile: React.FC<GridTileProps> = ({
@@ -45,8 +47,10 @@ const GridTile: React.FC<GridTileProps> = ({
                                                onMouseUp,
                                                onContextMenu,
                                                onControlClick,
+                                               appMode,
                                            }) => {
     const tileStatus = getTileStatus(tile, rowIndex, colIndex, errorLookup);
+    const isSimulation = appMode === 'simulation';
 
     const visibleStatusBadgeCount =
         (tileStatus.hasError && layout.showErrorIndicator ? 1 : 0) +
@@ -68,6 +72,10 @@ const GridTile: React.FC<GridTileProps> = ({
     const showVacuumBadgeForTile = layout.showVacuumBadge && (!isValve(tile.component?.id) || isVentingValve(tile.component?.id));
     const controlLayout = layout.getControlLayout(tile);
 
+    // Tile surface cursor: in simulation, show default (not pointer drag) for the surface
+    // but keep pointer for the control button
+    const tileCursor = isSimulation ? 'default' : 'pointer';
+
     return (
         <div
             className="relative"
@@ -78,10 +86,10 @@ const GridTile: React.FC<GridTileProps> = ({
                 onMouseMove={() => onMouseMove(rowIndex, colIndex)}
                 onMouseUp={(e) => onMouseUp(rowIndex, colIndex, e)}
                 onContextMenu={(e) => onContextMenu(rowIndex, colIndex, e)}
-                className={`cursor-pointer transition-all hover:brightness-95 flex flex-col items-center justify-between select-none relative z-20 ${
-                    tile.component ? tile.component.color : 'bg-white hover:bg-gray-50'
-                }`}
-                style={tileSurfaceStyle}
+                className={`transition-all flex flex-col items-center justify-between select-none relative z-20 ${
+                    tile.component ? tile.component.color : 'bg-white'
+                } ${isSimulation ? '' : 'hover:brightness-95'}`}
+                style={{...tileSurfaceStyle, cursor: tileCursor}}
             >
                 {/* Label */}
                 {tile.component && layout.showLabel && (
@@ -178,7 +186,12 @@ const GridTile: React.FC<GridTileProps> = ({
                         {controlLayout.showControlBadge && isControllable(tile.component.id) && (
                             <button
                                 onClick={(e) => onControlClick(rowIndex, colIndex, e)}
-                                className={`rounded font-bold border border-black text-white flex items-center justify-center ${isControlFlickering ? 'control-flicker' : ''}`}
+                                className={`rounded font-bold border border-black text-white flex items-center justify-center ${isControlFlickering ? 'control-flicker' : ''} ${
+                                    isSimulation
+                                        ? 'hover:brightness-110 active:scale-95 cursor-pointer'
+                                        : 'cursor-not-allowed opacity-70'
+                                }`}
+                                title={isSimulation ? undefined : 'Enter simulation mode to control'}
                                 style={{
                                     fontSize: `${layout.controlFontSize}px`,
                                     minHeight: `${layout.controlMinHeight}px`,

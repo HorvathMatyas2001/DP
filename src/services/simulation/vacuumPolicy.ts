@@ -11,7 +11,9 @@ export const VACUUM_STATES = {
 export type VacuumState = (typeof VACUUM_STATES)[keyof typeof VACUUM_STATES];
 
 export const getPumpVacuumLevel = (componentId?: string): VacuumState =>
-    componentId === 'fore-vacuum' ? VACUUM_STATES.FORE_VACUUM : VACUUM_STATES.HIGH_VACUUM;
+    (componentId === 'fore-vacuum' || componentId === 'pumping-stand')
+        ? VACUUM_STATES.FORE_VACUUM
+        : VACUUM_STATES.HIGH_VACUUM;
 
 export const applySafePumpVacuum = (
     grid: Grid,

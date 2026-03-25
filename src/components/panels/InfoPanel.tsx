@@ -1,5 +1,6 @@
 import React from 'react';
 import {Tile, TilePosition} from '../../types';
+import {AppMode} from '../../types/appMode.ts';
 import {getConnectionCount} from '../../utils/connectionHelpers';
 import {getTileErrors, ValidationErrorMap} from '../../utils/validationHelpers';
 import {getVacuumDisplay} from '../../utils/componentStateHelpers';
@@ -12,6 +13,7 @@ interface InfoPanelProps {
     isControlFlickering: boolean;
     onControlClick: (e: React.MouseEvent) => void;
     className?: string;
+    appMode: AppMode;
 }
 
 const InfoPanel: React.FC<InfoPanelProps> = ({
@@ -20,15 +22,19 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
                                                  validationErrors,
                                                  isControlFlickering,
                                                  onControlClick,
-                                                 className
+                                                 className,
+                                                 appMode,
                                              }) => {
     const containerClasses = `bg-white rounded-lg shadow-lg flex flex-col overflow-hidden border border-gray-200 ${className}`;
+    const isSimulation = appMode === 'simulation';
 
     if (!selectedTile || !tile?.component) {
         return (
             <div className={containerClasses}>
                 <div className="p-4 border-b border-gray-100"><h2 className="text-lg font-bold">Info</h2></div>
-                <div className="p-4 text-center text-gray-400 text-xs italic">Select a component</div>
+                <div className="p-4 text-center text-gray-400 text-xs italic">
+                    {isSimulation ? 'Right-click a component to inspect' : 'Select a component'}
+                </div>
             </div>
         );
     }
@@ -103,25 +109,36 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
                         )}
 
                         {component.activeElement && (
-                            <button
-                                onClick={onControlClick}
-                                className={`w-full px-3 py-2 rounded-lg border border-gray-200 hover:bg-blue-50 hover:border-blue-300 transition-all flex flex-wrap justify-between items-center gap-2 ${isControlFlickering ? 'control-flicker' : ''}`}
-                            >
-                                <span className="text-xs font-medium text-gray-600">
-                                    {isValve(component.id) ? 'Valve:' : 'Power:'}
-                                </span>
-                                <span
-                                    className="text-[10px] font-bold px-2 py-0.5 rounded text-white"
-                                    style={{
-                                        backgroundColor:
-                                            (tile.state.control === 'on' || tile.state.control === 'open')
-                                                ? '#22c55e'
-                                                : '#ef4444'
-                                    }}
+                            isSimulation ? (
+                                <button
+                                    onClick={onControlClick}
+                                    className={`w-full px-3 py-2 rounded-lg border border-gray-200 hover:bg-blue-50 hover:border-blue-300 transition-all flex flex-wrap justify-between items-center gap-2 ${isControlFlickering ? 'control-flicker' : ''}`}
                                 >
-                                    {tile.state.control.toUpperCase()}
-                                </span>
-                            </button>
+                                    <span className="text-xs font-medium text-gray-600">
+                                        {isValve(component.id) ? 'Valve:' : 'Power:'}
+                                    </span>
+                                    <span
+                                        className="text-[10px] font-bold px-2 py-0.5 rounded text-white"
+                                        style={{
+                                            backgroundColor:
+                                                (tile.state.control === 'on' || tile.state.control === 'open')
+                                                    ? '#22c55e'
+                                                    : '#ef4444'
+                                        }}
+                                    >
+                                        {tile.state.control.toUpperCase()}
+                                    </span>
+                                </button>
+                            ) : (
+                                <div className="w-full px-3 py-2 rounded-lg border border-gray-100 bg-gray-50/50 flex flex-wrap justify-between items-center gap-2">
+                                    <span className="text-xs font-medium text-gray-400">
+                                        {isValve(component.id) ? 'Valve:' : 'Power:'}
+                                    </span>
+                                    <span className="text-[10px] font-medium text-gray-400 italic">
+                                        run simulation to control
+                                    </span>
+                                </div>
+                            )
                         )}
                     </div>
                 </div>
