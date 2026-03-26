@@ -193,7 +193,7 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
                         {errors.length > 0 ? (
                             errors.map((error, index) => (
                                 <div key={index} className="bg-red-50 border border-red-200 rounded p-2 text-xs text-red-800">
-                                    {error}
+                                    {error.message}
                                 </div>
                             ))
                         ) : (
