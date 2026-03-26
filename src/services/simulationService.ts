@@ -20,6 +20,7 @@ export interface SimulationError {
     row: number;
     col: number;
     message: string;
+    severity: 'warning' | 'error';
 }
 
 export interface SimulationResult {
@@ -290,7 +291,12 @@ export const validateGrid = (grid: Grid): SimulationError[] => {
                     tile.component?.id, tile.state.control, tile.state.vacuum,
                 )
             ) {
-                errors.push({row: rowIndex, col: colIndex, message: HV_PUMP_FOREVACUUM_REQUIRED_MESSAGE});
+                errors.push({
+                    row: rowIndex,
+                    col: colIndex,
+                    message: HV_PUMP_FOREVACUUM_REQUIRED_MESSAGE,
+                    severity: 'error',
+                });
             }
         }),
     );
@@ -302,7 +308,7 @@ export const validateGrid = (grid: Grid): SimulationError[] => {
         for (const {row, col} of tiles) {
             const tile = grid[row][col];
             if (isPump(tile.component?.id) && tile.state.control === 'on') {
-                errors.push({row, col, message: PUMP_DAMAGE_MESSAGE});
+                errors.push({row, col, message: PUMP_DAMAGE_MESSAGE, severity: 'error'});
             }
         }
     }

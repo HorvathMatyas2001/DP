@@ -32,15 +32,19 @@ export const getTileStatus = (tile: Tile, row: number, col: number, errorLookup:
     const connectionCount = getConnectionCount(tile);
     const component = tile.component;
 
-    const hasWarning =
+    const hasConnectionWarning =
         connectionCount < component.minConnections ||
         connectionCount > component.maxConnections;
 
-    const hasError = (errorLookup.get(createErrorLookupKey(row, col))?.length ?? 0) > 0;
+    const tileErrors = errorLookup.get(createErrorLookupKey(row, col)) ?? [];
+
+    const hasError = tileErrors.some(e => e.severity === 'error');
+    const hasWarning = hasConnectionWarning || tileErrors.some(e => e.severity === 'warning');
 
     return {hasWarning, hasError};
 };
 
-export const getTileErrors = (row: number, col: number, errorLookup: ValidationErrorMap): string[] => {
-    return (errorLookup.get(createErrorLookupKey(row, col)) ?? []).map((error) => error.message);
+// Returns full SimulationError objects (with severity) for a tile position
+export const getTileErrors = (row: number, col: number, errorLookup: ValidationErrorMap): SimulationError[] => {
+    return errorLookup.get(createErrorLookupKey(row, col)) ?? [];
 };
