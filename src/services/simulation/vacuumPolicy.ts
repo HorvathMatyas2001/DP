@@ -11,7 +11,7 @@ export const VACUUM_STATES = {
 export type VacuumState = (typeof VACUUM_STATES)[keyof typeof VACUUM_STATES];
 
 export const getPumpVacuumLevel = (componentId?: string): VacuumState =>
-    (componentId === 'fore-vacuum' || componentId === 'pumping-stand')
+    (componentId === 'fore-vacuum')
         ? VACUUM_STATES.FORE_VACUUM
         : VACUUM_STATES.HIGH_VACUUM;
 
