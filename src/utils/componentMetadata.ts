@@ -22,6 +22,8 @@ export const isValve = (componentId: ComponentId): boolean => hasId(VALVE_COMPON
 
 export const isVentingValve = (componentId: ComponentId): boolean => componentId === 'venting-valve';
 
+export const isPumpingStand = (componentId: ComponentId): boolean => componentId === 'pumping-stand';
+
 export const isControllable = (componentId: ComponentId): boolean => hasId(CONTROL_COMPONENT_IDS, componentId);
 
 export const getDefaultControlStateForComponent = (

@@ -5,7 +5,7 @@ import {
     applyVentingVacuum,
     VACUUM_STATES,
 } from './simulation/vacuumPolicy';
-import {isPump, isValve, isVentingValve} from '../utils/componentMetadata';
+import {isPump, isPumpingStand, isValve, isVentingValve} from '../utils/componentMetadata';
 import {
     createPositionKey,
     createTileKey,
@@ -295,6 +295,7 @@ export const recalculateSimulationState = (grid: Grid): Grid => {
 
     applyMixedPressureBridgeVacuum(newGrid, mixedPressureValves);
     resetEmptyTileVacuum(newGrid);
+
     return newGrid;
 };
 
@@ -310,6 +311,14 @@ export const activatePump = (grid: Grid, row: number, col: number): SimulationRe
 export const deactivatePump = (grid: Grid, row: number, col: number): SimulationResult => {
     const newGrid = cloneGridForSimulation(grid);
     newGrid[row][col].state.control = 'off';
+
+    // Pumping stand vents to air on shutdown — vent connected tiles once before
+    // recalculation so persistent vacuum logic sees air and retains it going forward.
+    if (isPumpingStand(grid[row][col].component?.id)) {
+        const connectedTiles = getConnectedTiles(newGrid, row, col, new Set(), 'pump');
+        applyVentingVacuum(newGrid, connectedTiles);
+    }
+
     return {updatedGrid: recalculateSimulationState(newGrid), errors: []};
 };
 
