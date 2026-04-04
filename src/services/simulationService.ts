@@ -31,6 +31,8 @@ export interface SimulationResult {
 const PUMP_DAMAGE_MESSAGE = 'Pump may be damaged while running with opened venting valve';
 const HV_PUMP_FOREVACUUM_REQUIRED_MESSAGE =
     'High vacuum pump must be under forevacuum before being able to activate';
+const VALVE_MIXED_PRESSURE_MESSAGE =
+    'Opening the valve causes unknown vacuum status (mixing vacuum states).';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -135,6 +137,91 @@ const isBridgeValveHazard = (grid: Grid, row: number, col: number): boolean => {
     return sideStates.some(s => s.hasPump) && sideStates.some(s => s.hasOpenVent);
 };
 
+const isMixedPressureBridgeValve = (grid: Grid, row: number, col: number): boolean => {
+    const tile = grid[row]?.[col];
+    if (
+        !tile?.component ||
+        !isValve(tile.component.id) ||
+        isVentingValve(tile.component.id) ||
+        tile.state.control !== 'open'
+    ) {
+        return false;
+    }
+
+    const connected = getConnectedTiles(grid, row, col, new Set(), 'pump');
+    if (connected.length === 0 || hasActivePump(grid, connected) || hasOpenVentingValve(grid, connected)) {
+        return false;
+    }
+
+    const blockedKey = createPositionKey(row, col);
+    const neighbors = getConnectedNeighbors(grid, row, col);
+    if (neighbors.length < 2) return false;
+
+    const componentVisited = new Set<string>();
+    const sideVacuumStates = new Set<string>();
+
+    for (const neighbor of neighbors) {
+        const neighborKey = createTileKey(neighbor);
+        if (componentVisited.has(neighborKey)) continue;
+
+        const sideTiles = getConnectedTilesExcluding(
+            grid, neighbor.row, neighbor.col, blockedKey, componentVisited, 'pump',
+        );
+        if (sideTiles.length === 0) continue;
+
+        // Use the strongest persisted state of each side as pressure representative.
+        const sideState = sideTiles
+            .map(({row: r, col: c}) => grid[r][c].state.vacuum)
+            .reduce((strongest, current) =>
+                VACUUM_PERSISTENCE_PRIORITY[current] > VACUUM_PERSISTENCE_PRIORITY[strongest]
+                    ? current
+                    : strongest, VACUUM_STATES.AIR);
+
+        sideVacuumStates.add(sideState);
+    }
+
+    if (sideVacuumStates.size < 2) return false;
+    return sideVacuumStates.has(VACUUM_STATES.AIR);
+};
+
+const getMixedPressureBridgeValvePositions = (grid: Grid): TilePosition[] => {
+    const valves: TilePosition[] = [];
+    grid.forEach((row, rowIndex) =>
+        row.forEach((_, colIndex) => {
+            if (isMixedPressureBridgeValve(grid, rowIndex, colIndex)) {
+                valves.push({row: rowIndex, col: colIndex});
+            }
+        }),
+    );
+    return valves;
+};
+
+const isLatchedMixedPressureValve = (grid: Grid, row: number, col: number): boolean => {
+    const tile = grid[row]?.[col];
+    if (
+        !tile?.component ||
+        !isValve(tile.component.id) ||
+        isVentingValve(tile.component.id) ||
+        tile.state.control !== 'open'
+    ) {
+        return false;
+    }
+
+    const connected = getConnectedTiles(grid, row, col, new Set(), 'pump');
+    if (connected.length === 0 || hasActivePump(grid, connected) || hasOpenVentingValve(grid, connected)) return false;
+    return connected.some(({row: r, col: c}) => grid[r][c].state.vacuum === VACUUM_STATES.Undefined);
+};
+
+const isUnknownPressureBridgeValve = (grid: Grid, row: number, col: number): boolean =>
+    isMixedPressureBridgeValve(grid, row, col) || isLatchedMixedPressureValve(grid, row, col);
+
+const applyMixedPressureBridgeVacuum = (grid: Grid, mixedPressureValves: TilePosition[]): void => {
+    mixedPressureValves.forEach(({row, col}) => {
+        const affectedTiles = getConnectedTiles(grid, row, col, new Set(), 'pump');
+        applyUnsafeVacuum(grid, affectedTiles);
+    });
+};
+
 // ─── Core recalculation ────────────────────────────────────────────────────────
 
 const findInvalidHvPumpKeys = (grid: Grid): Set<string> => {
@@ -197,6 +284,7 @@ const resetEmptyTileVacuum = (grid: Grid): void => {
 
 export const recalculateSimulationState = (grid: Grid): Grid => {
     const newGrid = cloneGridForSimulation(grid);
+    const mixedPressureValves = getMixedPressureBridgeValvePositions(grid)
     // Invalid HV pumps are derived from the *previous* grid state before we mutate vacuum
     const invalidHvPumpKeys = findInvalidHvPumpKeys(grid);
     const systems = findConnectedSystems(newGrid, 'pump');
@@ -205,6 +293,7 @@ export const recalculateSimulationState = (grid: Grid): Grid => {
         applyVacuumToSystem(newGrid, tiles, invalidHvPumpKeys);
     }
 
+    applyMixedPressureBridgeVacuum(newGrid, mixedPressureValves);
     resetEmptyTileVacuum(newGrid);
     return newGrid;
 };
@@ -270,7 +359,10 @@ export const getControlFlickerTiles = (
     }
 
     if (isValve(tile.component.id) && !isVentingValve(tile.component.id) && tile.state.control === 'open') {
-        return isBridgeValveHazard(grid, lastControlChange.row, lastControlChange.col)
+        return (
+            isBridgeValveHazard(grid, lastControlChange.row, lastControlChange.col) ||
+            isUnknownPressureBridgeValve(grid, lastControlChange.row, lastControlChange.col)
+        )
             ? [lastControlChange]
             : [];
     }
@@ -312,6 +404,19 @@ export const validateGrid = (grid: Grid): SimulationError[] => {
             }
         }
     }
+
+    // Mixed pressure errors: an open valve bridges air and vacuum/forevacuum domains
+    grid.forEach((row, rowIndex) =>
+        row.forEach((_, colIndex) => {
+            if (!isUnknownPressureBridgeValve(grid, rowIndex, colIndex)) return;
+            errors.push({
+                row: rowIndex,
+                col: colIndex,
+                message: VALVE_MIXED_PRESSURE_MESSAGE,
+                severity: 'warning',
+            });
+        }),
+    );
 
     return errors;
 };
