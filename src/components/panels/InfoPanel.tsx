@@ -1,6 +1,6 @@
 import React from 'react';
 import {Tile, TilePosition} from '../../types';
-import {AppMode} from '../../types/appMode.ts';
+import {AppMode} from '../../types';
 import {getConnectionCount} from '../../utils/connectionHelpers';
 import {getTileErrors, ValidationErrorMap} from '../../utils/validationHelpers';
 import {getVacuumDisplay} from '../../utils/componentStateHelpers';
@@ -42,6 +42,13 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
     const component = tile.component;
     const connectionCount = getConnectionCount(tile);
     const errors = getTileErrors(selectedTile.row, selectedTile.col, validationErrors);
+
+    const warningErrors = errors.filter(e => e.severity === 'warning');
+    const errorErrors = errors.filter(e => e.severity === 'error');
+
+    const hasConnectionWarning =
+        connectionCount < component.minConnections || connectionCount > component.maxConnections;
+    const hasAnyWarning = hasConnectionWarning || warningErrors.length > 0;
 
     return (
         <div
@@ -178,7 +185,12 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
                                 <strong>Limit exceeded:</strong> Max {component.maxConnections} allowed
                             </div>
                         )}
-                        {connectionCount >= component.minConnections && connectionCount <= component.maxConnections && (
+                        {warningErrors.map((warning, index) => (
+                            <div key={`w-${index}`} className="bg-yellow-50 border border-yellow-200 rounded p-2 text-[10px] leading-tight text-yellow-800 break-words">
+                                {warning.message}
+                            </div>
+                        ))}
+                        {!hasAnyWarning && (
                             <div className="text-[10px] text-gray-400 italic px-1">No warnings</div>
                         )}
                     </div>
@@ -190,8 +202,8 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
                         <span>❌</span> Errors
                     </h3>
                     <div className="space-y-1">
-                        {errors.length > 0 ? (
-                            errors.map((error, index) => (
+                        {errorErrors.length > 0 ? (
+                            errorErrors.map((error, index) => (
                                 <div key={index} className="bg-red-50 border border-red-200 rounded p-2 text-xs text-red-800">
                                     {error.message}
                                 </div>
