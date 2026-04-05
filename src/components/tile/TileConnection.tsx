@@ -1,6 +1,8 @@
 import React from 'react';
 import {Tile, GridSize} from '../../types';
 
+type Direction = 'UP' | 'DOWN' | 'LEFT' | 'RIGHT';
+
 interface TileConnectionProps {
     tile: Tile;
     rowIndex: number;
@@ -10,6 +12,8 @@ interface TileConnectionProps {
     strokeWidth: number;
     pipeWidth: number;
     pipeDepth: number;
+    /** Optional per-direction pipe width overrides (e.g. for HV pump inlet side). */
+    pipeWidthOverrides?: Partial<Record<Direction, number>>;
 }
 
 const TileConnection: React.FC<TileConnectionProps> = ({
@@ -20,11 +24,17 @@ const TileConnection: React.FC<TileConnectionProps> = ({
                                                            strokeColor,
                                                            strokeWidth,
                                                            pipeWidth,
-                                                           pipeDepth
+                                                           pipeDepth,
+                                                           pipeWidthOverrides = {},
                                                        }) => {
     const wallThickness = strokeWidth;
-    const waterWidth = pipeWidth - (wallThickness * 2);
     const overlapDepth = pipeDepth + 1;
+
+    const getPipeWidth = (dir: Direction): number =>
+        pipeWidthOverrides[dir] ?? pipeWidth;
+
+    const getWaterWidth = (dir: Direction): number =>
+        getPipeWidth(dir) - wallThickness * 2;
 
     return (
         <>
@@ -33,7 +43,7 @@ const TileConnection: React.FC<TileConnectionProps> = ({
                 <div
                     className="absolute top-0 left-1/2 -translate-x-1/2 z-10"
                     style={{
-                        width: `${pipeWidth}px`,
+                        width: `${getPipeWidth('UP')}px`,
                         height: `${overlapDepth}px`,
                         transform: `translate(-50%, -${pipeDepth}px)`,
                     }}
@@ -49,7 +59,7 @@ const TileConnection: React.FC<TileConnectionProps> = ({
                         style={{
                             left: `${wallThickness - 1}px`,
                             bottom: `${wallThickness - 1}px`,
-                            width: `${waterWidth + 2}px`,
+                            width: `${getWaterWidth('UP') + 2}px`,
                             height: `calc(100% - ${wallThickness - 1}px)`
                         }}
                     ></div>
@@ -61,7 +71,7 @@ const TileConnection: React.FC<TileConnectionProps> = ({
                 <div
                     className="absolute bottom-0 left-1/2 -translate-x-1/2 z-10"
                     style={{
-                        width: `${pipeWidth}px`,
+                        width: `${getPipeWidth('DOWN')}px`,
                         height: `${overlapDepth}px`,
                         transform: `translate(-50%, ${pipeDepth}px)`,
                     }}
@@ -77,7 +87,7 @@ const TileConnection: React.FC<TileConnectionProps> = ({
                         style={{
                             left: `${wallThickness - 1}px`,
                             top: `${wallThickness - 1}px`,
-                            width: `${waterWidth + 2}px`,
+                            width: `${getWaterWidth('DOWN') + 2}px`,
                             height: `calc(100% - ${wallThickness - 1}px)`
                         }}
                     ></div>
@@ -90,7 +100,7 @@ const TileConnection: React.FC<TileConnectionProps> = ({
                     className="absolute left-0 top-1/2 -translate-y-1/2 z-10"
                     style={{
                         width: `${overlapDepth}px`,
-                        height: `${pipeWidth}px`,
+                        height: `${getPipeWidth('LEFT')}px`,
                         transform: `translate(-${pipeDepth}px, -50%)`,
                     }}
                 >
@@ -106,7 +116,7 @@ const TileConnection: React.FC<TileConnectionProps> = ({
                             right: `${wallThickness - 1}px`,
                             top: `${wallThickness - 1}px`,
                             width: `calc(100% - ${wallThickness - 1}px)`,
-                            height: `${waterWidth + 2}px`
+                            height: `${getWaterWidth('LEFT') + 2}px`
                         }}
                     ></div>
                 </div>
@@ -118,7 +128,7 @@ const TileConnection: React.FC<TileConnectionProps> = ({
                     className="absolute right-0 top-1/2 -translate-y-1/2 z-10"
                     style={{
                         width: `${overlapDepth}px`,
-                        height: `${pipeWidth}px`,
+                        height: `${getPipeWidth('RIGHT')}px`,
                         transform: `translate(${pipeDepth}px, -50%)`,
                     }}
                 >
@@ -134,7 +144,7 @@ const TileConnection: React.FC<TileConnectionProps> = ({
                             left: `${wallThickness - 1}px`,
                             top: `${wallThickness - 1}px`,
                             width: `calc(100% - ${wallThickness - 1}px)`,
-                            height: `${waterWidth + 2}px`
+                            height: `${getWaterWidth('RIGHT') + 2}px`
                         }}
                     ></div>
                 </div>

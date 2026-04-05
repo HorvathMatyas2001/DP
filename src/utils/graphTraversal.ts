@@ -1,5 +1,5 @@
 import {Grid} from '../types';
-import {isValve, isVentingValve} from './componentMetadata';
+import {isHvPump, isValve, isVentingValve} from './componentMetadata';
 
 export type Direction = 'UP' | 'DOWN' | 'LEFT' | 'RIGHT';
 export type TilePosition = {row: number; col: number};
@@ -18,8 +18,14 @@ export const createTileKey = ({row, col}: TilePosition): string => createPositio
 export const isTilePassable = (grid: Grid, row: number, col: number, mode: FlowMode): boolean => {
     const tile = grid[row]?.[col];
     if (!tile?.component) return false;
+
+    // The HV pump is always a barrier regardless of on/off state.
+    // Inlet and outlet are permanently separate systems that never merge.
+    // Forevacuum/air passthrough when off is handled explicitly in simulationService
+    // by propagating those states across the pump boundary after each side is resolved.
+    if (isHvPump(tile.component.id)) return false;
+
     if (!isValve(tile.component.id)) return true;
-    // Venting valves block pump-mode flow only when closed; always passable in vent mode when open
     if (isVentingValve(tile.component.id)) {
         return mode === 'pump' ? true : tile.state.control === 'open';
     }
@@ -101,11 +107,6 @@ export const getConnectedTilesExcluding = (
     return connected;
 };
 
-/**
- * Finds all distinct connected systems in the grid, returning one representative
- * tile position per system mapped to the full list of tiles in that system.
- * Avoids redundant traversal when both validation and simulation need the same data.
- */
 export const findConnectedSystems = (
     grid: Grid,
     mode: FlowMode = 'pump',

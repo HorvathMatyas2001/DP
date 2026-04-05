@@ -4,14 +4,17 @@ import {AppMode} from '../../types';
 import {getConnectionCount} from '../../utils/connectionHelpers';
 import {getTileErrors, ValidationErrorMap} from '../../utils/validationHelpers';
 import {getVacuumDisplay} from '../../utils/componentStateHelpers';
-import {isValve, isVentingValve} from '../../utils/componentMetadata';
+import {isHvPump, isValve, isVentingValve} from '../../utils/componentMetadata';
+import {directionArrow, getHvPumpDirections, getHvPumpSideVacuum} from '../../utils/hvPumpHelpers';
 
 interface InfoPanelProps {
     selectedTile: TilePosition | null;
     tile: Tile | null;
+    grid: Tile[][];
     validationErrors: ValidationErrorMap;
     isControlFlickering: boolean;
     onControlClick: (e: React.MouseEvent) => void;
+    onSwapHvPumpInlet?: () => void;
     className?: string;
     appMode: AppMode;
 }
@@ -19,9 +22,11 @@ interface InfoPanelProps {
 const InfoPanel: React.FC<InfoPanelProps> = ({
                                                  selectedTile,
                                                  tile,
+                                                 grid,
                                                  validationErrors,
                                                  isControlFlickering,
                                                  onControlClick,
+                                                 onSwapHvPumpInlet,
                                                  className,
                                                  appMode,
                                              }) => {
@@ -33,7 +38,8 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
             <div className={containerClasses}>
                 <div className="p-4 border-b border-gray-100"><h2 className="text-lg font-bold">Info</h2></div>
                 <div className="p-4 text-center text-gray-400 text-xs italic">
-                    {isSimulation ? 'Right-click a component to inspect' : 'Select a component'}
+                    {isSimulation ?
+                        'Right-click a component to inspect' : 'Select a component'}
                 </div>
             </div>
         );
@@ -49,6 +55,17 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
     const hasConnectionWarning =
         connectionCount < component.minConnections || connectionCount > component.maxConnections;
     const hasAnyWarning = hasConnectionWarning || warningErrors.length > 0;
+
+    // HV pump inlet/outlet info
+    const hvPumpDirs = isHvPump(component.id) && grid
+        ? getHvPumpDirections(tile, grid, selectedTile.row, selectedTile.col)
+        : null;
+    const inletVacuum = hvPumpDirs
+        ? getHvPumpSideVacuum(grid, selectedTile.row, selectedTile.col, hvPumpDirs.inlet)
+        : null;
+    const outletVacuum = hvPumpDirs
+        ? getHvPumpSideVacuum(grid, selectedTile.row, selectedTile.col, hvPumpDirs.outlet)
+        : null;
 
     return (
         <div
@@ -73,7 +90,7 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
                         </div>
 
                         <div className="flex flex-wrap justify-center gap-1 mt-auto">
-                            {(!isValve(component.id) || isVentingValve(component.id)) && (
+                            {(!isValve(component.id) || isVentingValve(component.id)) && !isHvPump(component.id) && (
                                 <div
                                     className="px-1.5 py-0.5 bg-white border border-black rounded text-[9px] lg:text-xs font-bold">
                                     {getVacuumDisplay(tile.state.vacuum).label}
@@ -105,7 +122,9 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
                 <div className="border-t pt-4">
                     <h3 className="font-bold text-xs uppercase tracking-wider text-gray-400 mb-3">Actions</h3>
                     <div className="space-y-2">
-                        {(!isValve(component.id) || isVentingValve(component.id)) && (
+
+                        {/* Standard vacuum display (non-valve, non-hv-pump) */}
+                        {(!isValve(component.id) || isVentingValve(component.id)) && !isHvPump(component.id) && (
                             <div
                                 className="w-full px-3 py-2 rounded-lg border border-gray-200 bg-gray-50 flex flex-wrap justify-between items-center gap-2">
                                 <span className="text-xs font-medium text-gray-600">Vacuum:</span>
@@ -113,6 +132,61 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
                                     {getVacuumDisplay(tile.state.vacuum).label}
                                 </span>
                             </div>
+                        )}
+
+                        {/* HV pump inlet/outlet display */}
+                        {isHvPump(component.id) && (
+                            <div className="w-full rounded-lg border border-gray-200 bg-gray-50 overflow-hidden">
+                                {hvPumpDirs ? (
+                                    <>
+                                        {/* Inlet row */}
+                                        <div className="px-3 py-2 flex flex-wrap justify-between items-center gap-2 border-b border-gray-200">
+                                            <span className="text-xs font-medium text-gray-600">
+                                                {directionArrow(hvPumpDirs.inlet)} Inlet
+                                            </span>
+                                            <span
+                                                className="text-[10px] font-bold px-2 py-0.5 rounded"
+                                                style={{
+                                                    backgroundColor: inletVacuum ? getVacuumDisplay(inletVacuum).color : '#f3f4f6',
+                                                    color: inletVacuum ? getVacuumDisplay(inletVacuum).textColor : '#374151',
+                                                }}
+                                            >
+                                                {inletVacuum ? getVacuumDisplay(inletVacuum).label : '—'}
+                                            </span>
+                                        </div>
+                                        {/* Outlet row */}
+                                        <div className="px-3 py-2 flex flex-wrap justify-between items-center gap-2">
+                                            <span className="text-xs font-medium text-gray-600">
+                                                {directionArrow(hvPumpDirs.outlet)} Outlet
+                                            </span>
+                                            <span
+                                                className="text-[10px] font-bold px-2 py-0.5 rounded"
+                                                style={{
+                                                    backgroundColor: outletVacuum ? getVacuumDisplay(outletVacuum).color : '#f3f4f6',
+                                                    color: outletVacuum ? getVacuumDisplay(outletVacuum).textColor : '#374151',
+                                                }}
+                                            >
+                                                {outletVacuum ? getVacuumDisplay(outletVacuum).label : '—'}
+                                            </span>
+                                        </div>
+                                    </>
+                                ) : (
+                                    <div className="px-3 py-2 text-[10px] text-gray-400 italic">
+                                        Connect both ports to assign inlet / outlet
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
+                        {/* Swap inlet/outlet button — editor mode only */}
+                        {isHvPump(component.id) && hvPumpDirs && !isSimulation && (
+                            <button
+                                onClick={() => onSwapHvPumpInlet?.()}
+                                className="w-full px-3 py-2 rounded-lg border border-cyan-200 bg-cyan-50 hover:bg-cyan-100 hover:border-cyan-300 transition-all flex justify-between items-center gap-2"
+                            >
+                                <span className="text-xs font-medium text-cyan-700">Swap Inlet / Outlet</span>
+                                <span className="text-sm">⇄</span>
+                            </button>
                         )}
 
                         {component.activeElement && (
@@ -141,30 +215,27 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
                                     <span className="text-xs font-medium text-gray-400">
                                         {isValve(component.id) ? 'Valve:' : 'Power:'}
                                     </span>
-                                    <span className="text-[10px] font-medium text-gray-400 italic">
-                                        run simulation to control
+                                    <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-gray-100 text-gray-400">
+                                        {tile.state.control.toUpperCase()}
                                     </span>
                                 </div>
                             )
                         )}
-                    </div>
-                </div>
 
-                {/* Basic Information */}
-                <div className="border-t pt-4">
-                    <h3 className="font-bold text-xs uppercase tracking-wider text-gray-400 mb-2">Details</h3>
-                    <div className="space-y-1.5 text-xs">
-                        <div className="flex justify-between gap-2">
-                            <span className="text-gray-500">Connections:</span>
-                            <span className="font-mono font-bold">{connectionCount} / {component.maxConnections}</span>
+                        {/* Component metadata */}
+                        <div
+                            className="w-full px-3 py-2 rounded-lg border border-gray-200 bg-gray-50 flex flex-wrap justify-between items-center gap-2">
+                            <span className="text-xs font-medium text-gray-600">Connections:</span>
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-gray-100 text-gray-800">
+                                {connectionCount} / {component.maxConnections}
+                            </span>
                         </div>
-                        <div className="flex justify-between gap-2">
-                            <span className="text-gray-500">Min Required:</span>
-                            <span className="font-mono">{component.minConnections}</span>
-                        </div>
-                        <div className="flex justify-between gap-2">
-                            <span className="text-gray-500">Type:</span>
-                            <span className="font-medium italic truncate">{component.activeElement ? 'Active' : 'Passive'}</span>
+                        <div
+                            className="w-full px-3 py-2 rounded-lg border border-gray-200 bg-gray-50 flex flex-wrap justify-between items-center gap-2">
+                            <span className="text-xs font-medium text-gray-600">Type:</span>
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-gray-100 text-gray-800">
+                                {component.activeElement ? 'Active' : 'Passive'}
+                            </span>
                         </div>
                     </div>
                 </div>
@@ -186,7 +257,8 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
                             </div>
                         )}
                         {warningErrors.map((warning, index) => (
-                            <div key={`w-${index}`} className="bg-yellow-50 border border-yellow-200 rounded p-2 text-[10px] leading-tight text-yellow-800 break-words">
+                            <div key={`w-${index}`}
+                                 className="bg-yellow-50 border border-yellow-200 rounded p-2 text-[10px] leading-tight text-yellow-800 break-words">
                                 {warning.message}
                             </div>
                         ))}
@@ -204,7 +276,8 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
                     <div className="space-y-1">
                         {errorErrors.length > 0 ? (
                             errorErrors.map((error, index) => (
-                                <div key={index} className="bg-red-50 border border-red-200 rounded p-2 text-xs text-red-800">
+                                <div key={index}
+                                     className="bg-red-50 border border-red-200 rounded p-2 text-xs text-red-800">
                                     {error.message}
                                 </div>
                             ))

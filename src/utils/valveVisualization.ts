@@ -5,14 +5,14 @@ export type Direction = 'UP' | 'DOWN' | 'LEFT' | 'RIGHT';
 
 const DIRECTION_ORDER: Direction[] = ['LEFT', 'UP', 'DOWN', 'RIGHT'];
 
-const getNeighborPosition = (row: number, col: number, direction: Direction): { row: number; col: number } => {
+export const getNeighborPosition = (row: number, col: number, direction: Direction): {row: number; col: number} => {
     if (direction === 'UP') return {row: row - 1, col};
     if (direction === 'DOWN') return {row: row + 1, col};
     if (direction === 'LEFT') return {row, col: col - 1};
     return {row, col: col + 1};
 };
 
-const getOppositeDirection = (direction: Direction): Direction => {
+export const getOppositeDirection = (direction: Direction): Direction => {
     if (direction === 'UP') return 'DOWN';
     if (direction === 'DOWN') return 'UP';
     if (direction === 'LEFT') return 'RIGHT';
@@ -44,7 +44,7 @@ export const getValveSegments = (
     tile: Tile,
     row: number,
     col: number
-): { direction: Direction; vacuum: ComponentState['vacuum'] }[] => {
+): {direction: Direction; vacuum: ComponentState['vacuum']}[] => {
     const connectedDirections = DIRECTION_ORDER.filter((direction) => {
         if (!tile.connections[direction]) return false;
         // Verify the neighbor exists and has a reciprocal connection back
@@ -63,7 +63,7 @@ export const getValveSegments = (
 };
 
 export const getValveSplitAxis = (
-    segments: { direction: Direction; vacuum: ComponentState['vacuum'] }[]
+    segments: {direction: Direction; vacuum: ComponentState['vacuum']}[]
 ): 'horizontal' | 'vertical' => {
     const directions = segments.map(({direction}) => direction);
     const isVertical = directions.every((direction) => direction === 'UP' || direction === 'DOWN');

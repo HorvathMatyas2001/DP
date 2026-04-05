@@ -68,3 +68,21 @@ export const connectTiles = (
 
     return null;
 };
+
+/**
+ * Returns the direction from (fromRow, fromCol) toward (toRow, toCol).
+ * Assumes the two tiles are adjacent (differs by exactly 1 in one axis).
+ */
+export type Direction = 'UP' | 'DOWN' | 'LEFT' | 'RIGHT';
+
+export const getDirectionBetween = (
+    fromRow: number,
+    fromCol: number,
+    toRow: number,
+    toCol: number,
+): Direction => {
+    if (toRow < fromRow) return 'UP';
+    if (toRow > fromRow) return 'DOWN';
+    if (toCol < fromCol) return 'LEFT';
+    return 'RIGHT';
+};

@@ -5,8 +5,9 @@ import TileConnection from '../tile/TileConnection';
 import TileStatusIndicator from '../tile/TileStatusIndicator';
 import {getTileLabel, getVacuumDisplay} from '../../utils/componentStateHelpers';
 import {createValidationErrorMap, getTileStatus} from '../../utils/validationHelpers';
-import {isControllable, isValve, isVentingValve} from '../../utils/componentMetadata';
+import {isControllable, isHvPump, isValve, isVentingValve} from '../../utils/componentMetadata';
 import {getValveSegments, getValveSplitAxis} from '../../utils/valveVisualization';
+import {getHvPumpSegments, getIncomingHvPumpInletDirections} from '../../utils/hvPumpHelpers';
 import {GridSize} from '../../types';
 import {AppMode} from '../../types/appMode.ts';
 
@@ -65,15 +66,38 @@ const GridTile: React.FC<GridTileProps> = ({
 
     const vacuumDisplay = getVacuumDisplay(tile.state.vacuum);
     const isRegularValve = tile.component?.id === 'valve';
+    const isHvPumpTile = isHvPump(tile.component?.id);
+
     const valveSegments = isRegularValve
         ? getValveSegments(grid, tile, rowIndex, colIndex)
         : [];
+    const hvPumpSegments = isHvPumpTile
+        ? getHvPumpSegments(grid, tile, rowIndex, colIndex)
+        : [];
+
     const showValveSplitBadge = layout.showVacuumBadge && isRegularValve && valveSegments.length === 2;
-    const showVacuumBadgeForTile = layout.showVacuumBadge && (!isValve(tile.component?.id) || isVentingValve(tile.component?.id));
+    const showHvPumpSplitBadge = layout.showVacuumBadge && isHvPumpTile && hvPumpSegments.length === 2;
+    const showVacuumBadgeForTile = layout.showVacuumBadge
+        && (!isValve(tile.component?.id) || isVentingValve(tile.component?.id))
+        && !isHvPumpTile;
     const controlLayout = layout.getControlLayout(tile);
 
-    // Tile surface cursor: in simulation, show default (not pointer drag) for the surface
-    // but keep pointer for the control button
+    // Wider pipe width used for the HV pump inlet connection stub
+    const inletPipeWidth = Math.round(layout.pipeWidth * 1.65);
+    const inletDir = hvPumpSegments.find(s => s.isInlet)?.direction ?? null;
+
+    // If this tile IS an HV pump, widen the inlet stub on our own connection
+    const ownHvPumpOverrides: Partial<Record<'UP' | 'DOWN' | 'LEFT' | 'RIGHT', number>> =
+        isHvPumpTile && inletDir ? {[inletDir]: inletPipeWidth} : {};
+
+    // If a neighboring tile is an HV pump whose inlet points at us, widen our stub
+    // on that direction too so both sides of the connection look the same width
+    const neighborHvPumpOverrides = getIncomingHvPumpInletDirections(
+        grid, rowIndex, colIndex, inletPipeWidth,
+    );
+
+    const hvPumpPipeWidths = {...neighborHvPumpOverrides, ...ownHvPumpOverrides};
+
     const tileCursor = isSimulation ? 'default' : 'pointer';
 
     return (
@@ -132,7 +156,8 @@ const GridTile: React.FC<GridTileProps> = ({
                                 style={{
                                     minHeight: `${layout.controlMinHeight}px`,
                                     display: 'flex',
-                                    flexDirection: getValveSplitAxis(valveSegments) === 'vertical' ? 'column' : 'row',
+                                    flexDirection: getValveSplitAxis(valveSegments) === 'vertical' ?
+                                        'column' : 'row',
                                     overflow: 'hidden'
                                 }}
                             >
@@ -159,7 +184,45 @@ const GridTile: React.FC<GridTileProps> = ({
                             </div>
                         )}
 
-                        {/* Vacuum badge for non-valve tiles */}
+                        {/* Split-vacuum badge for HV pump — inlet side is visually thicker */}
+                        {showHvPumpSplitBadge && (
+                            <div
+                                className="rounded font-bold border border-black text-center flex-1 overflow-hidden"
+                                style={{
+                                    minHeight: `${layout.controlMinHeight}px`,
+                                    display: 'flex',
+                                    flexDirection: getValveSplitAxis(hvPumpSegments) === 'vertical' ?
+                                        'column' : 'row',
+                                    overflow: 'hidden'
+                                }}
+                            >
+                                {hvPumpSegments.map(({direction, vacuum, isInlet}, index) => {
+                                    const sideDisplay = getVacuumDisplay(vacuum);
+                                    const splitAxis = getValveSplitAxis(hvPumpSegments);
+                                    return (
+                                        <div
+                                            key={`${direction}-${vacuum}-${isInlet}`}
+                                            style={{
+                                                flex: isInlet ? 2 : 1,
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'center',
+                                                fontSize: `${Math.max(6, Math.floor(layout.baseScale * 0.09))}px`,
+                                                backgroundColor: sideDisplay.color,
+                                                color: sideDisplay.textColor,
+                                                borderTop: splitAxis === 'vertical' && index > 0 ? '1px solid #111827' : 'none',
+                                                borderLeft: splitAxis === 'horizontal' && index > 0 ? '1px solid #111827' : 'none'
+                                            }}
+                                            title={`${isInlet ? 'Inlet' : 'Outlet'} (${direction}): ${sideDisplay.label}`}
+                                        >
+                                            {layout.showVacuumText ? sideDisplay.label : ''}
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        )}
+
+                        {/* Vacuum badge for non-valve, non-hv-pump tiles */}
                         {showVacuumBadgeForTile && (
                             <div
                                 className="px-1.5 py-0.5 rounded font-bold border border-black text-center flex-1 overflow-hidden"
@@ -225,6 +288,7 @@ const GridTile: React.FC<GridTileProps> = ({
                     strokeWidth={layout.strokeWidth}
                     pipeWidth={layout.pipeWidth}
                     pipeDepth={layout.pipeDepth}
+                    pipeWidthOverrides={hvPumpPipeWidths}
                 />
             </div>
         </div>

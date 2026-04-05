@@ -1,7 +1,12 @@
 import {useCallback, useState} from 'react';
 import {Grid, GridSize, Tile, Component, TilePosition} from '../types';
 import {createEmptyGrid, createEmptyTile} from '../utils/gridHelpers';
-import {disconnectTile as disconnectTileHelper, connectTiles as connectTilesHelper} from '../utils/connectionHelpers';
+import {
+    disconnectTile as disconnectTileHelper,
+    connectTiles as connectTilesHelper,
+    getConnectionCount,
+    getDirectionBetween,
+} from '../utils/connectionHelpers';
 import {
     activatePump,
     closeVentingValve,
@@ -11,7 +16,8 @@ import {
 } from '../services/simulationService';
 import {VACUUM_STATES} from '../services/simulation/vacuumPolicy';
 import {getDefaultControlState} from '../utils/componentStateHelpers';
-import {isPump, isValve, isVentingValve} from '../utils/componentMetadata';
+import {isHvPump, isPump, isValve, isVentingValve} from '../utils/componentMetadata';
+import {getHvPumpDirections} from '../utils/hvPumpHelpers';
 
 export const useGrid = (initialRows: number = 8, initialCols: number = 8) => {
     const [gridSize, setGridSize] = useState<GridSize>({rows: initialRows, cols: initialCols});
@@ -51,15 +57,54 @@ export const useGrid = (initialRows: number = 8, initialCols: number = 8) => {
         return true;
     }, [grid, gridSize, cloneTileForMutation]);
 
+    /**
+     * After a connection is toggled, assign or clear the HV pump inlet direction
+     * for any HV pump tile at either end of the connection.
+     */
+    const updateHvPumpInletForConnection = useCallback((
+        newGrid: Grid,
+        oldGrid: Grid,
+        r1: number,
+        c1: number,
+        r2: number,
+        c2: number,
+    ): void => {
+        const endpoints: [number, number, number, number][] = [
+            [r1, c1, r2, c2],
+            [r2, c2, r1, c1],
+        ];
+
+        for (const [pr, pc, nr, nc] of endpoints) {
+            const tile = newGrid[pr][pc];
+            if (!isHvPump(tile.component?.id)) continue;
+
+            const oldCount = getConnectionCount(oldGrid[pr][pc]);
+            const newCount = getConnectionCount(tile);
+
+            if (oldCount === 0 && newCount === 1) {
+                // First connection added — assign this direction as inlet
+                const inletDir = getDirectionBetween(pr, pc, nr, nc);
+                newGrid[pr][pc].state = {...tile.state, hvPumpInletDirection: inletDir};
+            } else if (newCount < oldCount) {
+                // A connection was removed — if the stored inlet direction is now gone, clear it
+                const currentInlet = tile.state.hvPumpInletDirection;
+                if (currentInlet && !tile.connections[currentInlet]) {
+                    newGrid[pr][pc].state = {...tile.state, hvPumpInletDirection: null};
+                }
+            }
+        }
+    }, []);
+
     const toggleConnection = useCallback((startRow: number, startCol: number, endRow: number, endCol: number) => {
         const newGrid = connectTilesHelper(startRow, startCol, endRow, endCol, grid);
         if (newGrid) {
+            updateHvPumpInletForConnection(newGrid, grid, startRow, startCol, endRow, endCol);
             setGrid(recalculateSimulationState(newGrid));
             setLastControlChange(null);
             return true;
         }
         return false;
-    }, [grid]);
+    }, [grid, updateHvPumpInletForConnection]);
 
     const updateTileState = useCallback((row: number, col: number, updates: Partial<Tile['state']>) => {
         const newGrid = grid.map(rowTiles => rowTiles.map(cloneTileForMutation));
@@ -67,93 +112,24 @@ export const useGrid = (initialRows: number = 8, initialCols: number = 8) => {
         setGrid(newGrid);
     }, [grid, cloneTileForMutation]);
 
-    const addColumnLeft = useCallback(() => {
-        const newGrid = grid.map(row => [createEmptyTile(), ...row]);
-        setGrid(newGrid);
-        setGridSize({rows: gridSize.rows, cols: gridSize.cols + 1});
-    }, [grid, gridSize.rows, gridSize.cols]);
+    /**
+     * Swaps the inlet and outlet directions for an HV pump.
+     * Called from the InfoPanel swap button.
+     */
+    const swapHvPumpInlet = useCallback((row: number, col: number): boolean => {
+        const tile = grid[row][col];
+        if (!isHvPump(tile.component?.id)) return false;
 
-    const addColumnRight = useCallback(() => {
-        const newGrid = grid.map(row => [...row, createEmptyTile()]);
-        setGrid(newGrid);
-        setGridSize({rows: gridSize.rows, cols: gridSize.cols + 1});
-    }, [grid, gridSize.rows, gridSize.cols]);
-
-    const addRowTop = useCallback(() => {
-        const newRow = Array(gridSize.cols).fill(null).map(createEmptyTile);
-        setGrid([newRow, ...grid]);
-        setGridSize({rows: gridSize.rows + 1, cols: gridSize.cols});
-    }, [grid, gridSize.rows, gridSize.cols]);
-
-    const addRowBottom = useCallback(() => {
-        const newRow = Array(gridSize.cols).fill(null).map(createEmptyTile);
-        setGrid([...grid, newRow]);
-        setGridSize({rows: gridSize.rows + 1, cols: gridSize.cols});
-    }, [grid, gridSize.rows, gridSize.cols]);
-
-    const removeColumnLeft = useCallback(() => {
-        if (gridSize.cols <= 1) return false;
-
-        const newGrid = grid.map((rowTiles) => {
-            const clonedRow = rowTiles.map(cloneTileForMutation);
-            if (clonedRow.length > 1) {
-                clonedRow[1].connections.LEFT = false;
-            }
-            return clonedRow.slice(1);
-        });
-
-        setGrid(newGrid);
-        setGridSize({rows: gridSize.rows, cols: gridSize.cols - 1});
-        return true;
-    }, [grid, gridSize.rows, gridSize.cols, cloneTileForMutation]);
-
-    const removeColumnRight = useCallback(() => {
-        if (gridSize.cols <= 1) return false;
-
-        const newGrid = grid.map((rowTiles) => {
-            const clonedRow = rowTiles.map(cloneTileForMutation);
-            const lastCol = clonedRow.length - 1;
-            if (lastCol > 0) {
-                clonedRow[lastCol - 1].connections.RIGHT = false;
-            }
-            return clonedRow.slice(0, -1);
-        });
-
-        setGrid(newGrid);
-        setGridSize({rows: gridSize.rows, cols: gridSize.cols - 1});
-        return true;
-    }, [grid, gridSize.rows, gridSize.cols, cloneTileForMutation]);
-
-    const removeRowTop = useCallback(() => {
-        if (gridSize.rows <= 1) return false;
+        const dirs = getHvPumpDirections(tile, grid, row, col);
+        if (!dirs) return false;
 
         const newGrid = grid.map(rowTiles => rowTiles.map(cloneTileForMutation));
-        if (newGrid.length > 1) {
-            newGrid[1].forEach(tile => {
-                tile.connections.UP = false;
-            });
-        }
-
-        setGrid(newGrid.slice(1));
-        setGridSize({rows: gridSize.rows - 1, cols: gridSize.cols});
+        // Swap: make the current outlet the new inlet
+        newGrid[row][col].state = {...tile.state, hvPumpInletDirection: dirs.outlet};
+        setGrid(recalculateSimulationState(newGrid));
+        setLastControlChange(null);
         return true;
-    }, [grid, gridSize.rows, gridSize.cols, cloneTileForMutation]);
-
-    const removeRowBottom = useCallback(() => {
-        if (gridSize.rows <= 1) return false;
-
-        const newGrid = grid.map(rowTiles => rowTiles.map(cloneTileForMutation));
-        const lastRow = newGrid.length - 1;
-        if (lastRow > 0) {
-            newGrid[lastRow - 1].forEach(tile => {
-                tile.connections.DOWN = false;
-            });
-        }
-
-        setGrid(newGrid.slice(0, -1));
-        setGridSize({rows: gridSize.rows - 1, cols: gridSize.cols});
-        return true;
-    }, [grid, gridSize.rows, gridSize.cols, cloneTileForMutation]);
+    }, [grid, cloneTileForMutation]);
 
     const toggleControl = useCallback((row: number, col: number): boolean => {
         const tile = grid[row][col];
@@ -203,6 +179,78 @@ export const useGrid = (initialRows: number = 8, initialCols: number = 8) => {
         return false;
     }, [grid, cloneTileForMutation]);
 
+    // ─── Grid resize helpers ──────────────────────────────────────────────────
+
+    const addColumnLeft = useCallback(() => {
+        const newGrid = grid.map(row => [createEmptyTile(), ...row]);
+        setGrid(newGrid);
+        setGridSize({rows: gridSize.rows, cols: gridSize.cols + 1});
+    }, [grid, gridSize.rows, gridSize.cols]);
+
+    const addColumnRight = useCallback(() => {
+        const newGrid = grid.map(row => [...row, createEmptyTile()]);
+        setGrid(newGrid);
+        setGridSize({rows: gridSize.rows, cols: gridSize.cols + 1});
+    }, [grid, gridSize.rows, gridSize.cols]);
+
+    const addRowTop = useCallback(() => {
+        const newRow = Array(gridSize.cols).fill(null).map(createEmptyTile);
+        setGrid([newRow, ...grid]);
+        setGridSize({rows: gridSize.rows + 1, cols: gridSize.cols});
+    }, [grid, gridSize.rows, gridSize.cols]);
+
+    const addRowBottom = useCallback(() => {
+        const newRow = Array(gridSize.cols).fill(null).map(createEmptyTile);
+        setGrid([...grid, newRow]);
+        setGridSize({rows: gridSize.rows + 1, cols: gridSize.cols});
+    }, [grid, gridSize.rows, gridSize.cols]);
+
+    const removeColumnLeft = useCallback((): boolean => {
+        if (gridSize.cols <= 1) return false;
+        const newGrid = grid.map(rowTiles => rowTiles.map(cloneTileForMutation));
+        newGrid.forEach(rowTiles => {
+            rowTiles[0].connections.RIGHT = false;
+            if (rowTiles[1]) rowTiles[1].connections.LEFT = false;
+        });
+        setGrid(newGrid.map(rowTiles => rowTiles.slice(1)));
+        setGridSize({rows: gridSize.rows, cols: gridSize.cols - 1});
+        return true;
+    }, [grid, gridSize.rows, gridSize.cols, cloneTileForMutation]);
+
+    const removeColumnRight = useCallback((): boolean => {
+        if (gridSize.cols <= 1) return false;
+        const newGrid = grid.map(rowTiles => rowTiles.map(cloneTileForMutation));
+        const lastCol = gridSize.cols - 1;
+        newGrid.forEach(rowTiles => {
+            rowTiles[lastCol].connections.LEFT = false;
+            if (rowTiles[lastCol - 1]) rowTiles[lastCol - 1].connections.RIGHT = false;
+        });
+        setGrid(newGrid.map(rowTiles => rowTiles.slice(0, -1)));
+        setGridSize({rows: gridSize.rows, cols: gridSize.cols - 1});
+        return true;
+    }, [grid, gridSize.rows, gridSize.cols, cloneTileForMutation]);
+
+    const removeRowTop = useCallback((): boolean => {
+        if (gridSize.rows <= 1) return false;
+        const newGrid = grid.map(rowTiles => rowTiles.map(cloneTileForMutation));
+        newGrid[0].forEach(tile => { tile.connections.DOWN = false; });
+        if (newGrid[1]) newGrid[1].forEach(tile => { tile.connections.UP = false; });
+        setGrid(newGrid.slice(1));
+        setGridSize({rows: gridSize.rows - 1, cols: gridSize.cols});
+        return true;
+    }, [grid, gridSize.rows, gridSize.cols, cloneTileForMutation]);
+
+    const removeRowBottom = useCallback((): boolean => {
+        if (gridSize.rows <= 1) return false;
+        const newGrid = grid.map(rowTiles => rowTiles.map(cloneTileForMutation));
+        const lastRow = gridSize.rows - 1;
+        newGrid[lastRow].forEach(tile => { tile.connections.UP = false; });
+        if (newGrid[lastRow - 1]) newGrid[lastRow - 1].forEach(tile => { tile.connections.DOWN = false; });
+        setGrid(newGrid.slice(0, -1));
+        setGridSize({rows: gridSize.rows - 1, cols: gridSize.cols});
+        return true;
+    }, [grid, gridSize.rows, gridSize.cols, cloneTileForMutation]);
+
     return {
         grid,
         setGrid,
@@ -226,6 +274,7 @@ export const useGrid = (initialRows: number = 8, initialCols: number = 8) => {
         isDragging,
         setIsDragging,
         lastControlChange,
-        toggleControl
+        toggleControl,
+        swapHvPumpInlet,
     };
 };

@@ -5,7 +5,7 @@ import {
     applyVentingVacuum,
     VACUUM_STATES,
 } from './simulation/vacuumPolicy';
-import {isPump, isPumpingStand, isValve, isVentingValve} from '../utils/componentMetadata';
+import {isHvPump, isPump, isPumpingStand, isValve, isVentingValve} from '../utils/componentMetadata';
 import {
     createPositionKey,
     createTileKey,
@@ -15,6 +15,8 @@ import {
     getConnectedTilesExcluding,
     TilePosition,
 } from '../utils/graphTraversal.ts';
+import {getHvPumpDirections} from '../utils/hvPumpHelpers.ts';
+import {getNeighborPosition} from '../utils/valveVisualization.ts';
 
 export interface SimulationError {
     row: number;
@@ -71,7 +73,7 @@ export const hasActivePump = (
         );
     });
 
-// ─── Persistent vacuum (keeps strongest state when no active pump) ─────────────
+// ─── Persistent vacuum ─────────────────────────────────────────────────────────
 
 const VACUUM_PERSISTENCE_PRIORITY: Record<string, number> = {
     [VACUUM_STATES.AIR]: 0,
@@ -98,6 +100,153 @@ const applyPersistentVacuum = (
     for (const {row, col} of tiles) {
         grid[row][col].state.vacuum = strongest as typeof VACUUM_STATES[keyof typeof VACUUM_STATES];
     }
+};
+
+// ─── HV pump side traversal ───────────────────────────────────────────────────
+
+const getHvPumpSideTiles = (
+    grid: Grid,
+    pumpRow: number,
+    pumpCol: number,
+    side: 'inlet' | 'outlet',
+): TilePosition[] => {
+    const tile = grid[pumpRow][pumpCol];
+    const dirs = getHvPumpDirections(tile, grid, pumpRow, pumpCol);
+    if (!dirs) return [];
+    const dir = side === 'inlet' ? dirs.inlet : dirs.outlet;
+    const pumpKey = createPositionKey(pumpRow, pumpCol);
+    const {row: sideRow, col: sideCol} = getNeighborPosition(pumpRow, pumpCol, dir);
+    return getConnectedTilesExcluding(grid, sideRow, sideCol, pumpKey, new Set(), 'pump');
+};
+
+/**
+ * Applies high vacuum to the inlet side of an active HV pump.
+ */
+const applyHvPumpInletVacuum = (grid: Grid, pumpRow: number, pumpCol: number): void => {
+    grid[pumpRow][pumpCol].state.vacuum = VACUUM_STATES.HIGH_VACUUM;
+    const inletTiles = getHvPumpSideTiles(grid, pumpRow, pumpCol, 'inlet');
+    applySafePumpVacuum(grid, inletTiles, 'hv-pump');
+};
+
+/**
+ * For an inactive HV pump, propagates forevacuum/air across the boundary if one
+ * side has an active pump producing a lower-than-vacuum state, or applies persistent
+ * vacuum independently to each side.
+ *
+ * Rules:
+ * - Each side persists its own vacuum independently (no cross-contamination).
+ * - EXCEPT: if one side has an active pump producing forevacuum/air, that state
+ *   CAN cross the boundary — the pump physically pushes gas through.
+ *   e.g. fore-vacuum pump on outlet side creates forevacuum on both sides.
+ * - HIGH_VACUUM never crosses the boundary in either direction.
+ * - The pump tile itself displays the stronger of the two side states.
+ */
+const applyHvPumpPassiveVacuum = (grid: Grid, pumpRow: number, pumpCol: number): void => {
+    const inletTiles = getHvPumpSideTiles(grid, pumpRow, pumpCol, 'inlet');
+    const outletTiles = getHvPumpSideTiles(grid, pumpRow, pumpCol, 'outlet');
+
+    // Determine what each side's active pump produces (if any)
+    const inletActivePumpId = inletTiles.find(({row, col}) => {
+        const t = grid[row][col];
+        return isPump(t.component?.id) && t.state.control === 'on';
+    });
+    const outletActivePumpId = outletTiles.find(({row, col}) => {
+        const t = grid[row][col];
+        return isPump(t.component?.id) && t.state.control === 'on';
+    });
+
+    const inletPumpVacuum = inletActivePumpId
+        ? grid[inletActivePumpId.row][inletActivePumpId.col].component!.id === 'fore-vacuum'
+            ? VACUUM_STATES.FORE_VACUUM
+            : VACUUM_STATES.HIGH_VACUUM
+        : null;
+
+    const outletPumpVacuum = outletActivePumpId
+        ? grid[outletActivePumpId.row][outletActivePumpId.col].component!.id === 'fore-vacuum'
+            ? VACUUM_STATES.FORE_VACUUM
+            : VACUUM_STATES.HIGH_VACUUM
+        : null;
+
+    // Determine effective state for each side:
+    // - If side has active pump → use pump's vacuum level
+    // - If other side has active pump producing forevacuum/air → that can cross (physical gas flow)
+    // - Otherwise → persist own strongest (capped at FORE_VACUUM since HV pump is off)
+
+    const getEffectiveState = (
+        ownTiles: TilePosition[],
+        ownPumpVacuum: typeof VACUUM_STATES[keyof typeof VACUUM_STATES] | null,
+        otherPumpVacuum: typeof VACUUM_STATES[keyof typeof VACUUM_STATES] | null,
+    ): string => {
+        // Own active pump takes priority
+        if (ownPumpVacuum !== null) return ownPumpVacuum;
+
+        // Other side's active fore-vacuum pump can push gas through
+        if (
+            otherPumpVacuum !== null &&
+            otherPumpVacuum !== VACUUM_STATES.HIGH_VACUUM
+        ) {
+            return otherPumpVacuum;
+        }
+
+        // No active pump — persist own state, but cap at FORE_VACUUM.
+        // HIGH_VACUUM cannot persist without an active HV pump.
+        const persisted = ownTiles.reduce((strongest, {row, col}) => {
+            const v = grid[row][col].state.vacuum;
+            return VACUUM_PERSISTENCE_PRIORITY[v] > VACUUM_PERSISTENCE_PRIORITY[strongest]
+                ? v : strongest;
+        }, VACUUM_STATES.AIR as string);
+
+        return persisted;
+    };
+
+    const inletState = getEffectiveState(inletTiles, inletPumpVacuum, outletPumpVacuum);
+    const outletState = getEffectiveState(outletTiles, outletPumpVacuum, inletPumpVacuum);
+
+    // Apply to each side
+    inletTiles.forEach(({row, col}) => {
+        grid[row][col].state.vacuum = inletState as typeof VACUUM_STATES[keyof typeof VACUUM_STATES];
+    });
+    outletTiles.forEach(({row, col}) => {
+        grid[row][col].state.vacuum = outletState as typeof VACUUM_STATES[keyof typeof VACUUM_STATES];
+    });
+
+    // Pump tile displays the stronger of the two sides
+    const pumpDisplay =
+        VACUUM_PERSISTENCE_PRIORITY[inletState] >= VACUUM_PERSISTENCE_PRIORITY[outletState]
+            ? inletState
+            : outletState;
+    grid[pumpRow][pumpCol].state.vacuum = pumpDisplay as typeof VACUUM_STATES[keyof typeof VACUUM_STATES];
+};
+
+const findActiveHvPumpPositions = (
+    grid: Grid,
+    invalidHvPumpKeys: Set<string>,
+): TilePosition[] => {
+    const positions: TilePosition[] = [];
+    grid.forEach((row, rowIndex) =>
+        row.forEach((tile, colIndex) => {
+            if (
+                isHvPump(tile.component?.id) &&
+                tile.state.control === 'on' &&
+                !invalidHvPumpKeys.has(createPositionKey(rowIndex, colIndex))
+            ) {
+                positions.push({row: rowIndex, col: colIndex});
+            }
+        }),
+    );
+    return positions;
+};
+
+const findInactiveHvPumpPositions = (grid: Grid): TilePosition[] => {
+    const positions: TilePosition[] = [];
+    grid.forEach((row, rowIndex) =>
+        row.forEach((tile, colIndex) => {
+            if (isHvPump(tile.component?.id) && tile.state.control === 'off') {
+                positions.push({row: rowIndex, col: colIndex});
+            }
+        }),
+    );
+    return positions;
 };
 
 // ─── Bridge-valve hazard detection ────────────────────────────────────────────
@@ -171,7 +320,6 @@ const isMixedPressureBridgeValve = (grid: Grid, row: number, col: number): boole
         );
         if (sideTiles.length === 0) continue;
 
-        // Use the strongest persisted state of each side as pressure representative.
         const sideState = sideTiles
             .map(({row: r, col: c}) => grid[r][c].state.vacuum)
             .reduce((strongest, current) =>
@@ -217,10 +365,6 @@ const isLatchedMixedPressureValve = (grid: Grid, row: number, col: number): bool
 const isUnknownPressureBridgeValve = (grid: Grid, row: number, col: number): boolean =>
     isMixedPressureBridgeValve(grid, row, col) || isLatchedMixedPressureValve(grid, row, col);
 
-/**
- * Detects an open valve that bridges AIR on one side and HIGH_VACUUM on the other,
- * read from the PRE-RECALCULATION grid so pump activity hasn't overwritten side states.
- */
 const isAirVacuumBridgeValve = (grid: Grid, row: number, col: number): boolean => {
     const tile = grid[row]?.[col];
     if (
@@ -284,9 +428,6 @@ const applyMixedPressureBridgeVacuum = (grid: Grid, valves: TilePosition[]): voi
     });
 };
 
-// ─── Air-vacuum bridge valve position cache ───────────────────────────────────
-// Written by recalculateSimulationState (which reads the old grid before mutation)
-// and consumed by validateGrid and getControlFlickerTiles (which only see post-recalc grid).
 let lastAirVacuumBridgeValveKeys = new Set<string>();
 
 // ─── Core recalculation ────────────────────────────────────────────────────────
@@ -352,26 +493,35 @@ const resetEmptyTileVacuum = (grid: Grid): void => {
 export const recalculateSimulationState = (grid: Grid): Grid => {
     const newGrid = cloneGridForSimulation(grid);
 
-    // Detect both bridge-valve types on the OLD grid so side-state reads are accurate
-    // before the pump/vent logic below can overwrite vacuum values.
     const mixedPressureValves = getMixedPressureBridgeValvePositions(grid);
     const airVacuumValves = getAirVacuumBridgeValvePositions(grid);
 
-    // Persist air-vacuum valve positions for validateGrid / getControlFlickerTiles,
-    // which only ever see the post-recalculation grid.
     lastAirVacuumBridgeValveKeys = new Set(
         airVacuumValves.map(({row, col}) => createPositionKey(row, col)),
     );
 
-    // Invalid HV pumps are derived from the *previous* grid state before we mutate vacuum
     const invalidHvPumpKeys = findInvalidHvPumpKeys(grid);
+
+    // HV pumps are always barriers, so each side is its own system.
     const systems = findConnectedSystems(newGrid, 'pump');
 
     for (const tiles of systems.values()) {
         applyVacuumToSystem(newGrid, tiles, invalidHvPumpKeys);
     }
 
-    // Apply undefined last — overrides whatever pump logic wrote for these systems
+    // Active HV pump: apply high vacuum to pump tile and inlet side.
+    const activeHvPumps = findActiveHvPumpPositions(newGrid, invalidHvPumpKeys);
+    for (const {row, col} of activeHvPumps) {
+        applyHvPumpInletVacuum(newGrid, row, col);
+    }
+
+    // Inactive HV pump: resolve each side independently, allow forevacuum/air
+    // to pass through but never allow high vacuum to cross the boundary.
+    const inactiveHvPumps = findInactiveHvPumpPositions(newGrid);
+    for (const {row, col} of inactiveHvPumps) {
+        applyHvPumpPassiveVacuum(newGrid, row, col);
+    }
+
     applyMixedPressureBridgeVacuum(newGrid, mixedPressureValves);
     applyMixedPressureBridgeVacuum(newGrid, airVacuumValves);
 
@@ -393,9 +543,7 @@ export const deactivatePump = (grid: Grid, row: number, col: number): Simulation
     const newGrid = cloneGridForSimulation(grid);
     newGrid[row][col].state.control = 'off';
 
-    // Pumping stand vents to air on shutdown — vent connected tiles once before
-    // recalculation so persistent vacuum logic sees air and retains it going forward.
-    if (isPumpingStand(grid[row][col].component?.id)) {
+    if (isPumpingStand(newGrid[row][col].component?.id)) {
         const connectedTiles = getConnectedTiles(newGrid, row, col, new Set(), 'pump');
         applyVentingVacuum(newGrid, connectedTiles);
     }
@@ -467,7 +615,6 @@ export const getControlFlickerTiles = (
 export const validateGrid = (grid: Grid): SimulationError[] => {
     const errors: SimulationError[] = [];
 
-    // HV pump precondition errors (independent of system topology)
     grid.forEach((row, rowIndex) =>
         row.forEach((tile, colIndex) => {
             if (
@@ -485,7 +632,6 @@ export const validateGrid = (grid: Grid): SimulationError[] => {
         }),
     );
 
-    // Pump-damage errors: pump running while venting valve is open in same system
     const systems = findConnectedSystems(grid, 'pump');
     for (const tiles of systems.values()) {
         if (!hasOpenVentingValve(grid, tiles) || !hasActivePump(grid, tiles)) continue;
@@ -497,7 +643,28 @@ export const validateGrid = (grid: Grid): SimulationError[] => {
         }
     }
 
-    // Mixed pressure warnings: open valve bridges incompatible states (pumps off, vents closed)
+    // Pump-damage for active HV pumps: check inlet side separately.
+    grid.forEach((row, rowIndex) =>
+        row.forEach((tile, colIndex) => {
+            if (!isHvPump(tile.component?.id) || tile.state.control !== 'on') return;
+
+            const dirs = getHvPumpDirections(tile, grid, rowIndex, colIndex);
+            if (!dirs) return;
+            const pumpKey = createPositionKey(rowIndex, colIndex);
+            const {row: inletRow, col: inletCol} = getNeighborPosition(rowIndex, colIndex, dirs.inlet);
+            const inletTiles = getConnectedTilesExcluding(grid, inletRow, inletCol, pumpKey, new Set(), 'pump');
+
+            if (hasOpenVentingValve(grid, inletTiles)) {
+                errors.push({
+                    row: rowIndex,
+                    col: colIndex,
+                    message: PUMP_DAMAGE_MESSAGE,
+                    severity: 'error',
+                });
+            }
+        }),
+    );
+
     grid.forEach((row, rowIndex) =>
         row.forEach((_, colIndex) => {
             if (!isUnknownPressureBridgeValve(grid, rowIndex, colIndex)) return;
@@ -510,13 +677,10 @@ export const validateGrid = (grid: Grid): SimulationError[] => {
         }),
     );
 
-    // Air-vacuum errors: valve was open across air and high-vacuum when last recalculated.
-    // Uses the cache written by recalculateSimulationState since by this point the post-recalc
-    // grid has already had those regions set to Undefined.
     lastAirVacuumBridgeValveKeys.forEach(key => {
         const [row, col] = key.split(',').map(Number);
         const tile = grid[row]?.[col];
-        if (!tile?.component || !isValve(tile.component.id) || tile.state.control !== 'open') return;
+        if (!tile?.component) return;
         errors.push({
             row,
             col,

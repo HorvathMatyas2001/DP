@@ -207,9 +207,11 @@ const TileGridCanvas = () => {
                 className="h-full"
                 selectedTile={selectedTile}
                 tile={selectedTileData}
+                grid={gridHook.grid}
                 validationErrors={errorLookup}
                 isControlFlickering={isSelectedTileFlickering}
                 onControlClick={e => selectedTile && appMode === 'simulation' && handleControlClick(selectedTile.row, selectedTile.col, e)}
+                onSwapHvPumpInlet={() => selectedTile && gridHook.swapHvPumpInlet(selectedTile.row, selectedTile.col)}
                 appMode={appMode}
             />
         );

@@ -14,4 +14,5 @@ export interface Component {
 export interface ComponentState {
     vacuum: VacuumState;
     control: 'on' | 'off' | 'open' | 'closed';
+    hvPumpInletDirection?: 'UP' | 'DOWN' | 'LEFT' | 'RIGHT' | null;
 }

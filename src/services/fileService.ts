@@ -18,6 +18,7 @@ export interface BoardData {
         state: {
             vacuum: VacuumState;
             control: 'on' | 'off' | 'open' | 'closed';
+            hvPumpInletDirection?: 'UP' | 'DOWN' | 'LEFT' | 'RIGHT' | null;
         };
     }[][];
 }
@@ -33,7 +34,11 @@ export const saveGridToFile = async (grid: Grid, filePath: string): Promise<void
                     LEFT: tile.connections.LEFT,
                     RIGHT: tile.connections.RIGHT
                 },
-                state: tile.state as { vacuum: VacuumState; control: 'on' | 'off' | 'open' | 'closed' }
+                state: {
+                    vacuum: tile.state.vacuum,
+                    control: tile.state.control,
+                    hvPumpInletDirection: tile.state.hvPumpInletDirection ?? null,
+                }
             }))
         )
     };
@@ -78,7 +83,8 @@ export const loadGridFromFile = async (filePath: string): Promise<{
                     vacuum: tileData.state?.vacuum || VACUUM_STATES.AIR,
                     control: component
                         ? normalizeControlStateForComponent(component.id, tileData.state?.control)
-                        : getDefaultControlState(component)
+                        : getDefaultControlState(component),
+                    hvPumpInletDirection: tileData.state?.hvPumpInletDirection ?? null,
                 }
             };
         })
