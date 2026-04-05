@@ -1,5 +1,5 @@
 import {Grid} from '../types';
-import {isHvPump, isValve, isVentingValve} from './componentMetadata';
+import {isValve, isVentingValve} from './componentMetadata';
 
 export type Direction = 'UP' | 'DOWN' | 'LEFT' | 'RIGHT';
 export type TilePosition = {row: number; col: number};
@@ -19,11 +19,9 @@ export const isTilePassable = (grid: Grid, row: number, col: number, mode: FlowM
     const tile = grid[row]?.[col];
     if (!tile?.component) return false;
 
-    // The HV pump is always a barrier regardless of on/off state.
-    // Inlet and outlet are permanently separate systems that never merge.
-    // Forevacuum/air passthrough when off is handled explicitly in simulationService
-    // by propagating those states across the pump boundary after each side is resolved.
-    if (isHvPump(tile.component.id)) return false;
+    // HV pump is treated as a plain pipe — fully passable in both directions.
+    // Inlet/outlet distinction is only used for visualization and the activation
+    // prerequisite check; it does not split the vacuum system into separate zones.
 
     if (!isValve(tile.component.id)) return true;
     if (isVentingValve(tile.component.id)) {
