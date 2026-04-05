@@ -45,8 +45,18 @@ export const getValveSegments = (
     row: number,
     col: number
 ): { direction: Direction; vacuum: ComponentState['vacuum'] }[] => {
-    const connectedDirections = DIRECTION_ORDER.filter((direction) => tile.connections[direction]);
-    return connectedDirections.slice(0, 2).map((direction) => ({
+    const connectedDirections = DIRECTION_ORDER.filter((direction) => {
+        if (!tile.connections[direction]) return false;
+        // Verify the neighbor exists and has a reciprocal connection back
+        const {row: nRow, col: nCol} = getNeighborPosition(row, col, direction);
+        const neighbor = grid[nRow]?.[nCol];
+        return neighbor?.component && neighbor.connections[getOppositeDirection(direction)];
+    });
+
+    // Only show vacuum states when there are exactly 2 connections — no more, no less
+    if (connectedDirections.length !== 2) return [];
+
+    return connectedDirections.map((direction) => ({
         direction,
         vacuum: getValveSideVacuum(grid, row, col, direction)
     }));
