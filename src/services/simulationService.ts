@@ -132,6 +132,53 @@ const isBridgeValveHazard = (grid: Grid, row: number, col: number): boolean => {
     return sideStates.some(s => s.hasPump) && sideStates.some(s => s.hasOpenVent);
 };
 
+const collectBridgeValveSideStates = (
+    grid: Grid,
+    row: number,
+    col: number,
+): Set<string> | null => {
+    const tile = grid[row]?.[col];
+    if (
+        !tile?.component ||
+        !isValve(tile.component.id) ||
+        isVentingValve(tile.component.id) ||
+        tile.state.control !== 'open'
+    ) {
+
+        return null;
+    }
+
+    const blockedKey = createPositionKey(row, col);
+    const neighbors = getConnectedNeighbors(grid, row, col);
+    if (neighbors.length < 2) return null;
+
+    const componentVisited = new Set<string>();
+    const sideVacuumStates = new Set<string>();
+
+    for (const neighbor of neighbors) {
+        const neighborKey = createTileKey(neighbor);
+        if (componentVisited.has(neighborKey)) continue;
+
+        const sideTiles = getConnectedTilesExcluding(
+            grid, neighbor.row, neighbor.col, blockedKey, componentVisited, 'pump',
+        );
+        if (sideTiles.length === 0) continue;
+
+        const sideState = sideTiles
+            .map(({row: r, col: c}) => grid[r][c].state.vacuum)
+            .reduce(
+                (strongest, current) =>
+                    VACUUM_PERSISTENCE_PRIORITY[current] > VACUUM_PERSISTENCE_PRIORITY[strongest]
+                        ? current
+                        : strongest,
+                VACUUM_STATES.AIR,
+            );
+
+        sideVacuumStates.add(sideState);
+    }
+    return sideVacuumStates;
+};
+
 const isMixedPressureBridgeValve = (grid: Grid, row: number, col: number): boolean => {
     const tile = grid[row]?.[col];
     if (
@@ -148,31 +195,8 @@ const isMixedPressureBridgeValve = (grid: Grid, row: number, col: number): boole
         return false;
     }
 
-    const blockedKey = createPositionKey(row, col);
-    const neighbors = getConnectedNeighbors(grid, row, col);
-    if (neighbors.length < 2) return false;
-
-    const componentVisited = new Set<string>();
-    const sideVacuumStates = new Set<string>();
-
-    for (const neighbor of neighbors) {
-        const neighborKey = createTileKey(neighbor);
-        if (componentVisited.has(neighborKey)) continue;
-
-        const sideTiles = getConnectedTilesExcluding(
-            grid, neighbor.row, neighbor.col, blockedKey, componentVisited, 'pump',
-        );
-        if (sideTiles.length === 0) continue;
-
-        const sideState = sideTiles
-            .map(({row: r, col: c}) => grid[r][c].state.vacuum)
-            .reduce((strongest, current) =>
-                VACUUM_PERSISTENCE_PRIORITY[current] > VACUUM_PERSISTENCE_PRIORITY[strongest]
-                    ? current
-                    : strongest, VACUUM_STATES.AIR);
-
-        sideVacuumStates.add(sideState);
-    }
+    const sideVacuumStates = collectBridgeValveSideStates(grid, row, col);
+    if (!sideVacuumStates) return false;
 
     if (sideVacuumStates.size < 2) return false;
     return sideVacuumStates.has(VACUUM_STATES.AIR);
@@ -210,46 +234,12 @@ const isUnknownPressureBridgeValve = (grid: Grid, row: number, col: number): boo
     isMixedPressureBridgeValve(grid, row, col) || isLatchedMixedPressureValve(grid, row, col);
 
 const isAirVacuumBridgeValve = (grid: Grid, row: number, col: number): boolean => {
-    const tile = grid[row]?.[col];
-    if (
-        !tile?.component ||
-        !isValve(tile.component.id) ||
-        isVentingValve(tile.component.id) ||
-        tile.state.control !== 'open'
-    ) {
-        return false;
-    }
-
-    const blockedKey = createPositionKey(row, col);
-    const neighbors = getConnectedNeighbors(grid, row, col);
-    if (neighbors.length < 2) return false;
-
-    const componentVisited = new Set<string>();
-    const sideVacuumStates: string[] = [];
-
-    for (const neighbor of neighbors) {
-        const neighborKey = createTileKey(neighbor);
-        if (componentVisited.has(neighborKey)) continue;
-
-        const sideTiles = getConnectedTilesExcluding(
-            grid, neighbor.row, neighbor.col, blockedKey, componentVisited, 'pump',
-        );
-        if (sideTiles.length === 0) continue;
-
-        const sideState = sideTiles
-            .map(({row: r, col: c}) => grid[r][c].state.vacuum)
-            .reduce((strongest, current) =>
-                VACUUM_PERSISTENCE_PRIORITY[current] > VACUUM_PERSISTENCE_PRIORITY[strongest]
-                    ? current
-                    : strongest, VACUUM_STATES.AIR);
-
-        sideVacuumStates.push(sideState);
-    }
-
-    if (sideVacuumStates.length < 2) return false;
+    const sideVacuumStates = collectBridgeValveSideStates(grid, row, col);
+    if (!sideVacuumStates) return false;
+    if (sideVacuumStates.size < 2) return false;
     return (
-        sideVacuumStates.some(s => s === VACUUM_STATES.AIR) &&
-        sideVacuumStates.some(s => s === VACUUM_STATES.HIGH_VACUUM)
+        sideVacuumStates.has(VACUUM_STATES.AIR) &&
+        sideVacuumStates.has(VACUUM_STATES.HIGH_VACUUM)
     );
 };
 
