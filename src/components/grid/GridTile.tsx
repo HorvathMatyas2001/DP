@@ -29,6 +29,12 @@ interface GridTileProps {
     onContextMenu: (row: number, col: number, e: React.MouseEvent) => void;
     onControlClick: (row: number, col: number, e: React.MouseEvent) => void;
     appMode: AppMode;
+    /**
+     * When true, this specific tile shows a red border.
+     * Computed by TileGrid from blockedTileKeys — only tiles that were
+     * faulty at the moment the user clicked play get this flag.
+     */
+    showErrorBorder: boolean;
 }
 
 const GridTile: React.FC<GridTileProps> = ({
@@ -49,6 +55,7 @@ const GridTile: React.FC<GridTileProps> = ({
                                                onContextMenu,
                                                onControlClick,
                                                appMode,
+                                               showErrorBorder,
                                            }) => {
     const tileStatus = getTileStatus(tile, rowIndex, colIndex, errorLookup);
     const isSimulation = appMode === 'simulation';
@@ -80,18 +87,15 @@ const GridTile: React.FC<GridTileProps> = ({
     const showVacuumBadgeForTile = layout.showVacuumBadge
         && (!isValve(tile.component?.id) || isVentingValve(tile.component?.id))
         && !isHvPumpTile;
+
     const controlLayout = layout.getControlLayout(tile);
 
-    // Wider pipe width used for the HV pump inlet connection stub
     const inletPipeWidth = Math.round(layout.pipeWidth * 1.65);
     const inletDir = hvPumpSegments.find(s => s.isInlet)?.direction ?? null;
 
-    // If this tile IS an HV pump, widen the inlet stub on our own connection
     const ownHvPumpOverrides: Partial<Record<'UP' | 'DOWN' | 'LEFT' | 'RIGHT', number>> =
         isHvPumpTile && inletDir ? {[inletDir]: inletPipeWidth} : {};
 
-    // If a neighboring tile is an HV pump whose inlet points at us, widen our stub
-    // on that direction too so both sides of the connection look the same width
     const neighborHvPumpOverrides = getIncomingHvPumpInletDirections(
         grid, rowIndex, colIndex, inletPipeWidth,
     );
@@ -99,6 +103,11 @@ const GridTile: React.FC<GridTileProps> = ({
     const hvPumpPipeWidths = {...neighborHvPumpOverrides, ...ownHvPumpOverrides};
 
     const tileCursor = isSimulation ? 'default' : 'pointer';
+
+    // Red border: only when this tile was explicitly flagged at the blocked attempt
+    const effectiveSurfaceStyle: React.CSSProperties = showErrorBorder
+        ? {...tileSurfaceStyle, borderColor: '#ef4444', borderWidth: `${Math.max(layout.strokeWidth, 2)}px`}
+        : tileSurfaceStyle;
 
     return (
         <div
@@ -113,7 +122,7 @@ const GridTile: React.FC<GridTileProps> = ({
                 className={`transition-all flex flex-col items-center justify-between select-none relative z-20 ${
                     tile.component ? tile.component.color : 'bg-white'
                 } ${isSimulation ? '' : 'hover:brightness-95'}`}
-                style={{...tileSurfaceStyle, cursor: tileCursor}}
+                style={{...effectiveSurfaceStyle, cursor: tileCursor}}
             >
                 {/* Label */}
                 {tile.component && layout.showLabel && (
@@ -143,8 +152,8 @@ const GridTile: React.FC<GridTileProps> = ({
                     />
                 )}
 
-                {/* Bottom controls row: vacuum badge + control button */}
-                {tile.component && (
+                {/* Bottom controls row */}
+                {tile.component && layout.showVacuumBadge && (
                     <div
                         className="w-full flex items-end justify-between gap-1 z-30 mt-auto"
                         style={controlsContainerStyle}
@@ -156,8 +165,7 @@ const GridTile: React.FC<GridTileProps> = ({
                                 style={{
                                     minHeight: `${layout.controlMinHeight}px`,
                                     display: 'flex',
-                                    flexDirection: getValveSplitAxis(valveSegments) === 'vertical' ?
-                                        'column' : 'row',
+                                    flexDirection: getValveSplitAxis(valveSegments) === 'vertical' ? 'column' : 'row',
                                     overflow: 'hidden'
                                 }}
                             >
@@ -184,15 +192,14 @@ const GridTile: React.FC<GridTileProps> = ({
                             </div>
                         )}
 
-                        {/* Split-vacuum badge for HV pump — inlet side is visually thicker */}
+                        {/* Split-vacuum badge for HV pump */}
                         {showHvPumpSplitBadge && (
                             <div
                                 className="rounded font-bold border border-black text-center flex-1 overflow-hidden"
                                 style={{
                                     minHeight: `${layout.controlMinHeight}px`,
                                     display: 'flex',
-                                    flexDirection: getValveSplitAxis(hvPumpSegments) === 'vertical' ?
-                                        'column' : 'row',
+                                    flexDirection: getValveSplitAxis(hvPumpSegments) === 'vertical' ? 'column' : 'row',
                                     overflow: 'hidden'
                                 }}
                             >

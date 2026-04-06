@@ -16,6 +16,8 @@ interface HeaderProps {
     onRemoveRowBottom: () => void;
     appMode: AppMode;
     onToggleMode: () => void;
+    /** True when a run was attempted but blocked due to errors/warnings */
+    hasBlockedAttempt: boolean;
 }
 
 const Header = ({
@@ -33,6 +35,7 @@ const Header = ({
                     onRemoveRowBottom,
                     appMode,
                     onToggleMode,
+                    hasBlockedAttempt,
                 }: HeaderProps) => {
     const [showFileMenu, setShowFileMenu] = useState(false);
     const [showEditMenu, setShowEditMenu] = useState(false);
@@ -72,7 +75,8 @@ const Header = ({
                             setShowFileMenu(!showFileMenu);
                             setShowEditMenu(false);
                         }}
-                        className={`px-4 py-2 rounded transition-colors ${isSimulation ? 'text-gray-500 cursor-not-allowed' : 'hover:bg-gray-700'}`}
+                        className={`px-4 py-2 rounded transition-colors ${isSimulation ?
+                            'text-gray-500 cursor-not-allowed' : 'hover:bg-gray-700'}`}
                         disabled={isSimulation}
                     >
                         File
@@ -122,30 +126,25 @@ const Header = ({
                             setShowEditMenu(!showEditMenu);
                             setShowFileMenu(false);
                         }}
-                        className={`px-4 py-2 rounded transition-colors ${isSimulation ? 'text-gray-500 cursor-not-allowed' : 'hover:bg-gray-700'}`}
+                        className={`px-4 py-2 rounded transition-colors ${isSimulation ?
+                            'text-gray-500 cursor-not-allowed' : 'hover:bg-gray-700'}`}
                         disabled={isSimulation}
                     >
                         Edit
                     </button>
                     {showEditMenu && !isSimulation && (
                         <div className="absolute left-0 mt-1 w-48 bg-white text-gray-800 rounded shadow-lg z-50">
-                            {/* Add Submenu */}
+                            {/* Add submenu */}
                             <div
                                 className="relative"
                                 onMouseEnter={() => setShowAddMenu(true)}
                                 onMouseLeave={() => setShowAddMenu(false)}
                             >
-                                <button className="w-full text-left px-4 py-2 hover:bg-gray-100 flex justify-between items-center">
-                                    Add
-                                    <span>▶</span>
+                                <button className="w-full text-left px-4 py-2 hover:bg-gray-100 flex justify-between">
+                                    Add <span>›</span>
                                 </button>
                                 {showAddMenu && (
-                                    <div
-                                        className="absolute left-full top-0 w-48 bg-white text-gray-800 rounded shadow-lg"
-                                        style={{marginLeft: '-4px'}}
-                                        onMouseEnter={() => setShowAddMenu(true)}
-                                        onMouseLeave={() => setShowAddMenu(false)}
-                                    >
+                                    <div className="absolute left-full top-0 w-48 bg-white text-gray-800 rounded shadow-lg z-50">
                                         <button onClick={() => { onAddColumnLeft(); closeAll(); }} className="w-full text-left px-4 py-2 hover:bg-gray-100">
                                             Column to Left
                                         </button>
@@ -162,22 +161,19 @@ const Header = ({
                                 )}
                             </div>
 
-                            {/* Remove Submenu */}
+                            {/* Remove submenu */}
                             <div
                                 className="relative"
                                 onMouseEnter={() => setShowRemoveMenu(true)}
                                 onMouseLeave={() => setShowRemoveMenu(false)}
                             >
-                                <button className="w-full text-left px-4 py-2 hover:bg-gray-100 flex justify-between items-center">
-                                    Remove
-                                    <span>▶</span>
+                                <button className="w-full text-left px-4 py-2 hover:bg-gray-100 flex justify-between">
+                                    Remove <span>›</span>
                                 </button>
                                 {showRemoveMenu && (
-                                    <div
-                                        className="absolute left-full top-0 w-48 bg-white text-gray-800 rounded shadow-lg"
-                                        style={{marginLeft: '-4px'}}
-                                        onMouseEnter={() => setShowRemoveMenu(true)}
-                                        onMouseLeave={() => setShowRemoveMenu(false)}
+                                    <div className="absolute left-full top-0 w-48 bg-white text-gray-800 rounded shadow-lg z-50"
+                                         onMouseEnter={() => setShowRemoveMenu(true)}
+                                         onMouseLeave={() => setShowRemoveMenu(false)}
                                     >
                                         <button onClick={() => { onRemoveColumnLeft(); closeAll(); }} className="w-full text-left px-4 py-2 hover:bg-gray-100">
                                             Column from Left
@@ -201,7 +197,7 @@ const Header = ({
                 {/* Spacer */}
                 <div className="flex-1" />
 
-                {/* Mode indicator badge */}
+                {/* Mode indicator badge + error message */}
                 <div className="flex items-center gap-3 mr-2">
                     <span className={`text-xs font-semibold px-2 py-0.5 rounded-full border ${
                         isSimulation
@@ -211,7 +207,14 @@ const Header = ({
                         {isSimulation ? 'SIMULATION' : 'EDITOR'}
                     </span>
 
-                    {/* Run / Stop button */}
+                    {/* "Fix errors" message — only shown after a blocked run attempt */}
+                    {!isSimulation && hasBlockedAttempt && (
+                        <span className="text-xs text-red-400 font-medium flex items-center gap-1">
+                            <span>⚠</span> Fix errors to run
+                        </span>
+                    )}
+
+                    {/* Run / Stop button — always green when in editor, always clickable */}
                     <button
                         onClick={onToggleMode}
                         title={isSimulation ? 'Stop simulation (Esc)' : 'Run simulation'}
@@ -241,8 +244,6 @@ const Header = ({
                     </button>
                 </div>
             </div>
-
-
         </div>
     );
 };

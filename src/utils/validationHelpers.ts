@@ -1,4 +1,4 @@
-import {Tile, TileStatus} from '../types';
+import {Grid, Tile, TileStatus} from '../types';
 import {getConnectionCount} from './connectionHelpers';
 import {SimulationError} from '../services/simulationService';
 
@@ -47,4 +47,23 @@ export const getTileStatus = (tile: Tile, row: number, col: number, errorLookup:
 // Returns full SimulationError objects (with severity) for a tile position
 export const getTileErrors = (row: number, col: number, errorLookup: ValidationErrorMap): SimulationError[] => {
     return errorLookup.get(createErrorLookupKey(row, col)) ?? [];
+};
+
+/**
+ * Returns true if any component on the grid has a warning or error that would
+ * block the simulation from running. This includes:
+ * - Connection count violations (too few / too many connections)
+ * - Any simulation-level warnings or errors in the errorLookup
+ */
+export const hasGridBlockers = (grid: Grid, errorLookup: ValidationErrorMap): boolean => {
+    for (let rowIndex = 0; rowIndex < grid.length; rowIndex++) {
+        for (let colIndex = 0; colIndex < grid[rowIndex].length; colIndex++) {
+            const tile = grid[rowIndex][colIndex];
+            if (!tile.component) continue;
+
+            const status = getTileStatus(tile, rowIndex, colIndex, errorLookup);
+            if (status.hasError || status.hasWarning) return true;
+        }
+    }
+    return false;
 };

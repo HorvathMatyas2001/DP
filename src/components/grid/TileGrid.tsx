@@ -20,6 +20,8 @@ interface TileGridProps {
     onContextMenu: (row: number, col: number, e: React.MouseEvent) => void;
     onControlClick: (row: number, col: number, e: React.MouseEvent) => void;
     appMode: AppMode;
+    /** Keys ("row,col") of tiles that were faulty when play was last blocked. */
+    blockedTileKeys: Set<string>;
 }
 
 const TileGrid: React.FC<TileGridProps> = ({
@@ -34,6 +36,7 @@ const TileGrid: React.FC<TileGridProps> = ({
                                                onContextMenu,
                                                onControlClick,
                                                appMode,
+                                               blockedTileKeys,
                                            }) => {
     const controlFlickerKeySet = useMemo(() => new Set(
         getControlFlickerTiles(grid, lastControlChange).map(({row, col}) => `${row},${col}`)
@@ -90,6 +93,7 @@ const TileGrid: React.FC<TileGridProps> = ({
                         onContextMenu={onContextMenu}
                         onControlClick={onControlClick}
                         appMode={appMode}
+                        showErrorBorder={blockedTileKeys.has(`${rowIndex},${colIndex}`)}
                     />
                 ))
             )}

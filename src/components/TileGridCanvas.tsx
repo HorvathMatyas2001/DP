@@ -14,7 +14,7 @@ import {useTileGridFileController} from '../hooks/useTileGridFileController';
 import {usePanelDragDrop, DEFAULT_PANEL_LAYOUT, getPanelWidth, PANEL_TITLE, PANEL_ICON, RAIL_WIDTH} from '../hooks/usePanelDragDrop';
 import {AppMode, Component, PanelId, PanelLayoutState, PanelSide, TilePosition} from '../types';
 import {COMPONENTS, DIMENSION_LIMITS} from '../utils/constants';
-import {createValidationErrorMap} from '../utils/validationHelpers';
+import {createValidationErrorMap, hasGridBlockers, getTileStatus} from '../utils/validationHelpers';
 import {getControlFlickerTiles, validateGrid} from '../services/simulationService';
 import {VACUUM_STATES} from '../services/simulation/vacuumPolicy';
 
@@ -31,12 +31,51 @@ const TileGridCanvas = () => {
     const [panelLayout, setPanelLayout] = useState<PanelLayoutState>(DEFAULT_PANEL_LAYOUT);
     const [appMode, setAppMode] = useState<AppMode>('editor');
 
+    /**
+     * The set of tile keys ("row,col") that had errors/warnings at the exact
+     * moment the user clicked play and was blocked. Only these tiles get a red
+     * border — tiles placed after the attempt are never included.
+     * A key is pruned automatically when that tile's issues are resolved.
+     * The set is cleared when the simulation starts successfully.
+     */
+    const [blockedTileKeys, setBlockedTileKeys] = useState<Set<string>>(new Set());
+
     const gridHook = useGrid(8, 8);
     const fileOps = useFileOperations();
 
     const gridErrors = useMemo(() => validateGrid(gridHook.grid), [gridHook.grid]);
     const errorLookup = useMemo(() => createValidationErrorMap(gridErrors), [gridErrors]);
     const layout = useTileLayout(containerDim, gridHook.gridSize);
+
+    const canRunSimulation = useMemo(
+        () => !hasGridBlockers(gridHook.grid, errorLookup),
+        [gridHook.grid, errorLookup]
+    );
+
+    // Prune keys from blockedTileKeys whose tile no longer has any issues.
+    // This makes individual red borders disappear as components are fixed/removed,
+    // without touching tiles that still have problems or tiles added later.
+    useEffect(() => {
+        if (blockedTileKeys.size === 0) return;
+        setBlockedTileKeys(prev => {
+            const next = new Set<string>();
+            prev.forEach(key => {
+                const [row, col] = key.split(',').map(Number);
+                const tile = gridHook.grid[row]?.[col];
+                // Keep the key (border stays) only if the tile still has issues
+                if (tile && getTileStatus(tile, row, col, errorLookup).hasError ||
+                    tile && getTileStatus(tile, row, col, errorLookup).hasWarning) {
+                    next.add(key);
+                }
+                // If tile has no component or no issues, key is dropped (border clears)
+            });
+            // Avoid re-render if nothing changed
+            if (next.size === prev.size) return prev;
+            return next;
+        });
+    }, [gridHook.grid, errorLookup, blockedTileKeys.size]);
+
+    const hasBlockedAttempt = blockedTileKeys.size > 0;
 
     const isSelectedTileFlickering = useMemo(() => {
         if (!selectedTile) return false;
@@ -55,7 +94,6 @@ const TileGridCanvas = () => {
                     state: {
                         ...tile.state,
                         vacuum: VACUUM_STATES.AIR,
-                        // Also reset control states to defaults
                         control: tile.component?.activeElement
                             ? (tile.component.id === 'valve' || tile.component.id === 'venting-valve'
                                 ? 'closed'
@@ -69,13 +107,30 @@ const TileGridCanvas = () => {
 
     const handleToggleMode = useCallback(() => {
         if (appMode === 'editor') {
+            if (!canRunSimulation) {
+                // Snapshot exactly which tiles are faulty right now
+                const faultyKeys = new Set<string>();
+                gridHook.grid.forEach((row, rowIndex) => {
+                    row.forEach((tile, colIndex) => {
+                        const status = getTileStatus(tile, rowIndex, colIndex, errorLookup);
+                        if (status.hasError || status.hasWarning) {
+                            faultyKeys.add(`${rowIndex},${colIndex}`);
+                        }
+                    });
+                });
+                setBlockedTileKeys(faultyKeys);
+                return;
+            }
+            // Clean run — clear all blocked borders and start
+            setBlockedTileKeys(new Set());
             setAppMode('simulation');
         } else {
-            // Exit simulation: reset all vacuum to air and controls to default
             resetGridVacuumToAir();
             setAppMode('editor');
+            // blockedTileKeys intentionally NOT cleared — any still-broken
+            // components keep their red border after stopping simulation.
         }
-    }, [appMode, resetGridVacuumToAir]);
+    }, [appMode, canRunSimulation, gridHook.grid, errorLookup, resetGridVacuumToAir]);
 
     // Escape key exits simulation mode
     useEffect(() => {
@@ -197,7 +252,8 @@ const TileGridCanvas = () => {
 
     // ── Panel rendering ───────────────────────────────────────────────────────
 
-    const selectedTileData = selectedTile ? gridHook.grid[selectedTile.row]?.[selectedTile.col] : null;
+    const selectedTileData = selectedTile ?
+        gridHook.grid[selectedTile.row]?.[selectedTile.col] : null;
 
     const renderPanel = useCallback((panelId: PanelId) => {
         if (panelId === 'componentPalette') {
@@ -309,6 +365,7 @@ const TileGridCanvas = () => {
                 onRemoveRowBottom={() => handleRemoveRow('bottom')}
                 appMode={appMode}
                 onToggleMode={handleToggleMode}
+                hasBlockedAttempt={hasBlockedAttempt}
             />
 
             <div ref={mainContentRef} className="flex-1 flex min-h-0 overflow-hidden bg-gray-100">
@@ -351,6 +408,7 @@ const TileGridCanvas = () => {
                             onContextMenu={handleRightClick}
                             onControlClick={handleControlClick}
                             appMode={appMode}
+                            blockedTileKeys={blockedTileKeys}
                         />
                     </div>
                 </div>
