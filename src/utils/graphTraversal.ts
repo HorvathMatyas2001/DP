@@ -1,16 +1,9 @@
 import {Grid} from '../types';
 import {isValve, isVentingValve} from './componentMetadata';
+import {Direction, DIRECTION_MAP} from './direction';
 
-export type Direction = 'UP' | 'DOWN' | 'LEFT' | 'RIGHT';
 export type TilePosition = {row: number; col: number};
 export type FlowMode = 'pump' | 'vent';
-
-export const DIRECTION_MAP: Record<Direction, {rowOffset: number; colOffset: number; opposite: Direction}> = {
-    UP:    {rowOffset: -1, colOffset:  0, opposite: 'DOWN'},
-    DOWN:  {rowOffset:  1, colOffset:  0, opposite: 'UP'},
-    LEFT:  {rowOffset:  0, colOffset: -1, opposite: 'RIGHT'},
-    RIGHT: {rowOffset:  0, colOffset:  1, opposite: 'LEFT'},
-};
 
 export const createPositionKey = (row: number, col: number): string => `${row},${col}`;
 export const createTileKey = ({row, col}: TilePosition): string => createPositionKey(row, col);

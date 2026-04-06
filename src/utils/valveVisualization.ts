@@ -1,23 +1,6 @@
 import type {ComponentState, Tile} from '../types';
 import {VACUUM_STATES} from '../services/simulation/vacuumPolicy';
-
-export type Direction = 'UP' | 'DOWN' | 'LEFT' | 'RIGHT';
-
-const DIRECTION_ORDER: Direction[] = ['LEFT', 'UP', 'DOWN', 'RIGHT'];
-
-export const getNeighborPosition = (row: number, col: number, direction: Direction): {row: number; col: number} => {
-    if (direction === 'UP') return {row: row - 1, col};
-    if (direction === 'DOWN') return {row: row + 1, col};
-    if (direction === 'LEFT') return {row, col: col - 1};
-    return {row, col: col + 1};
-};
-
-export const getOppositeDirection = (direction: Direction): Direction => {
-    if (direction === 'UP') return 'DOWN';
-    if (direction === 'DOWN') return 'UP';
-    if (direction === 'LEFT') return 'RIGHT';
-    return 'LEFT';
-};
+import {Direction, DIRECTION_ORDER, getNeighborPosition, getOppositeDirection} from './direction';
 
 const getValveSideVacuum = (
     grid: Tile[][],

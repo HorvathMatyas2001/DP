@@ -16,7 +16,8 @@ import {
     TilePosition,
 } from '../utils/graphTraversal.ts';
 import {getHvPumpDirections} from '../utils/hvPumpHelpers.ts';
-import {getNeighborPosition} from '../utils/valveVisualization.ts';
+import {getNeighborPosition} from '../utils/direction';
+
 
 export interface SimulationError {
     row: number;

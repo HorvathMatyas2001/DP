@@ -1,10 +1,6 @@
 import type {ComponentState, Tile} from '../types';
-import type {Direction} from './valveVisualization';
-import {getNeighborPosition, getOppositeDirection} from './valveVisualization';
+import {Direction, DIRECTION_ORDER, getNeighborPosition, getOppositeDirection} from './direction';
 import {VACUUM_STATES} from '../services/simulation/vacuumPolicy';
-
-// Must match the order used by getValveSegments so split axis is computed correctly
-const DIRECTION_ORDER: Direction[] = ['LEFT', 'UP', 'DOWN', 'RIGHT'];
 
 /**
  * Returns the two connected directions for an HV pump, ordered as [inlet, outlet].
