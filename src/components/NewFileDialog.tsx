@@ -1,6 +1,7 @@
 import React, {useState} from 'react';
 import {open} from '@tauri-apps/plugin-dialog';
 import {DIMENSION_LIMITS} from '../utils/constants';
+import ModalShell from './common/ModalShell';
 
 interface NewFileDialogProps {
     onClose: () => void;
@@ -118,102 +119,14 @@ const NewFileDialog = ({onClose, onCreate}: NewFileDialogProps) => {
     };
 
     return (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-            <div className="bg-white rounded-lg shadow-xl p-6 w-[480px]">
-                <h2 className="text-2xl font-bold mb-4 text-gray-800">New File</h2>
-
-                <div className="space-y-4">
-                    {/* File Name */}
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1">File Name</label>
-                        <input
-                            type="text"
-                            value={fileName}
-                            onChange={handleFileNameChange}
-                            placeholder="myproject"
-                            className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 ${
-                                fileNameError
-                                    ? 'border-red-500 focus:ring-red-500 text-red-600'
-                                    : 'border-gray-300 focus:ring-blue-500'
-                            }`}
-                        />
-                        <p className={`text-xs mt-1 ${fileNameError ? 'text-red-500' : 'text-gray-500'}`}>
-                            {fileNameError || 'Only alphanumeric characters (a-z, A-Z, 0-9)'}
-                        </p>
-                    </div>
-
-                    {/* Board Size X */}
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1">
-                            Board Size X (Width)
-                        </label>
-                        <input
-                            type="number"
-                            value={width}
-                            onChange={handleWidthChange}
-                            min={DIMENSION_LIMITS.X_MIN}
-                            max={DIMENSION_LIMITS.X_MAX}
-                            className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 ${
-                                widthError
-                                    ? 'border-red-500 focus:ring-red-500 text-red-600'
-                                    : 'border-gray-300 focus:ring-blue-500'
-                            }`}
-                        />
-                        <p className={`text-xs mt-1 ${widthError ? 'text-red-500' : 'text-gray-500'}`}>
-                            {widthError || `Range: ${DIMENSION_LIMITS.X_MIN} - ${DIMENSION_LIMITS.X_MAX}`}
-                        </p>
-                    </div>
-
-                    {/* Board Size Y */}
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1">
-                            Board Size Y (Height)
-                        </label>
-                        <input
-                            type="number"
-                            value={height}
-                            onChange={handleHeightChange}
-                            min={DIMENSION_LIMITS.Y_MIN}
-                            max={DIMENSION_LIMITS.Y_MAX}
-                            className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 ${
-                                heightError
-                                    ? 'border-red-500 focus:ring-red-500 text-red-600'
-                                    : 'border-gray-300 focus:ring-blue-500'
-                            }`}
-                        />
-                        <p className={`text-xs mt-1 ${heightError ? 'text-red-500' : 'text-gray-500'}`}>
-                            {heightError || `Range: ${DIMENSION_LIMITS.Y_MIN} - ${DIMENSION_LIMITS.Y_MAX}`}
-                        </p>
-                    </div>
-
-                    {/* File Location */}
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1">Save Location</label>
-                        <div className="flex gap-2">
-                            <input
-                                type="text"
-                                value={path}
-                                onChange={handlePathChange}
-                                placeholder="/path/to/folder"
-                                className={`flex-1 px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 ${
-                                    pathError
-                                        ? 'border-red-500 focus:ring-red-500 text-red-600'
-                                        : 'border-gray-300 focus:ring-blue-500'
-                                }`}
-                            />
-                            <button
-                                onClick={handleBrowse}
-                                className="px-4 py-2 bg-gray-500 text-white rounded-lg hover:bg-gray-600 transition-colors"
-                                title="Browse for folder"
-                            >
-                                📁
-                            </button>
-                        </div>
-                        {pathError && <p className="text-red-500 text-xs mt-1">{pathError}</p>}
-                    </div>
-                </div>
-
-                <div className="flex gap-3 mt-6">
+        <ModalShell
+            title="New File"
+            backdropClassName="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50"
+            panelClassName="bg-white rounded-lg shadow-xl p-6 w-[480px]"
+            titleClassName="text-2xl font-bold mb-4 text-gray-800"
+            actionsClassName="flex gap-3 mt-6"
+            actions={(
+                <>
                     <button
                         onClick={handleCreate}
                         className="flex-1 px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors font-medium"
@@ -226,9 +139,97 @@ const NewFileDialog = ({onClose, onCreate}: NewFileDialogProps) => {
                     >
                         Cancel
                     </button>
+                </>
+            )}
+        >
+            {/* File Name */}
+            <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">File Name</label>
+                <input
+                    type="text"
+                    value={fileName}
+                    onChange={handleFileNameChange}
+                    placeholder="myproject"
+                    className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 ${
+                        fileNameError
+                            ? 'border-red-500 focus:ring-red-500 text-red-600'
+                            : 'border-gray-300 focus:ring-blue-500'
+                    }`}
+                />
+                <p className={`text-xs mt-1 ${fileNameError ? 'text-red-500' : 'text-gray-500'}`}>
+                    {fileNameError || 'Only alphanumeric characters (a-z, A-Z, 0-9)'}
+                </p>
+            </div>
+
+            {/* Board Size X */}
+            <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Board Size X (Width)
+                </label>
+                <input
+                    type="number"
+                    value={width}
+                    onChange={handleWidthChange}
+                    min={DIMENSION_LIMITS.X_MIN}
+                    max={DIMENSION_LIMITS.X_MAX}
+                    className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 ${
+                        widthError
+                            ? 'border-red-500 focus:ring-red-500 text-red-600'
+                            : 'border-gray-300 focus:ring-blue-500'
+                    }`}
+                />
+                <p className={`text-xs mt-1 ${widthError ? 'text-red-500' : 'text-gray-500'}`}>
+                    {widthError || `Range: ${DIMENSION_LIMITS.X_MIN} - ${DIMENSION_LIMITS.X_MAX}`}
+                </p>
+            </div>
+
+            {/* Board Size Y */}
+            <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Board Size Y (Height)
+                </label>
+                <input
+                    type="number"
+                    value={height}
+                    onChange={handleHeightChange}
+                    min={DIMENSION_LIMITS.Y_MIN}
+                    max={DIMENSION_LIMITS.Y_MAX}
+                    className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 ${
+                        heightError
+                            ? 'border-red-500 focus:ring-red-500 text-red-600'
+                            : 'border-gray-300 focus:ring-blue-500'
+                    }`}
+                />
+                <p className={`text-xs mt-1 ${heightError ? 'text-red-500' : 'text-gray-500'}`}>
+                    {heightError || `Range: ${DIMENSION_LIMITS.Y_MIN} - ${DIMENSION_LIMITS.Y_MAX}`}
+                </p>
+            </div>
+
+            {/* File Location */}
+            <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Save Location</label>
+                <div className="flex gap-2">
+                    <input
+                        type="text"
+                        value={path}
+                        onChange={handlePathChange}
+                        placeholder="/path/to/folder"
+                        className={`flex-1 px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 ${
+                            pathError
+                                ? 'border-red-500 focus:ring-red-500 text-red-600'
+                                : 'border-gray-300 focus:ring-blue-500'
+                        }`}
+                    />
+                    <button
+                        onClick={handleBrowse}
+                        className="px-4 py-2 bg-gray-500 text-white rounded-lg hover:bg-gray-600 transition-colors"
+                        title="Browse for folder"
+                    >
+                        📁
+                    </button>
                 </div>
             </div>
-        </div>
+        </ModalShell>
     );
 };
 

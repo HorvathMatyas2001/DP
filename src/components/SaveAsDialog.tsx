@@ -1,4 +1,5 @@
 import {save} from '@tauri-apps/plugin-dialog';
+import ModalShell from './common/ModalShell';
 
 interface SaveAsDialogProps {
     initialFileName: string;
@@ -20,25 +21,23 @@ const SaveAsDialog = ({initialFileName, onClose, onSaveAs}: SaveAsDialogProps) =
     };
 
     return (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-            <div className="bg-white rounded-xl p-6 w-full max-w-sm shadow-2xl">
-                <h2 className="text-xl font-bold mb-4">Save Project</h2>
-                <div className="space-y-4">
-                    <button
-                        onClick={handleSaveBrowse}
-                        className="w-full px-4 py-3 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors font-medium flex items-center justify-center gap-2"
-                    >
-                        💾 Choose Location & Save
-                    </button>
-                    <button
-                        onClick={onClose}
-                        className="w-full px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors font-medium"
-                    >
-                        Cancel
-                    </button>
-                </div>
-            </div>
-        </div>
+        <ModalShell
+            title="Save Project"
+            backdropClassName="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
+        >
+            <button
+                onClick={handleSaveBrowse}
+                className="w-full px-4 py-3 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors font-medium flex items-center justify-center gap-2"
+            >
+                💾 Choose Location & Save
+            </button>
+            <button
+                onClick={onClose}
+                className="w-full px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors font-medium"
+            >
+                Cancel
+            </button>
+        </ModalShell>
     );
 };
 
