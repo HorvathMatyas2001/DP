@@ -44,9 +44,13 @@ const TileGridCanvas = () => {
      */
     const [blockedTileKeys, setBlockedTileKeys] = useState<Set<string>>(new Set());
 
-    const gridHook = useGrid(8, 8);
+    // Start with 0×0 — no grid until the user creates or opens a scheme
+    const gridHook = useGrid(0, 0);
     const fileOps = useFileOperations();
     const {panelLayout, panelIdsBySide, movePanelToSide, togglePanel, getActivePanelId} = usePanelLayout();
+
+    // Whether a scheme is currently loaded (grid has actual dimensions)
+    const hasActiveScheme = gridHook.gridSize.rows > 0 && gridHook.gridSize.cols > 0;
 
     // ── Validation & layout ───────────────────────────────────────────────────
 
@@ -55,8 +59,8 @@ const TileGridCanvas = () => {
     const layout = useTileLayout(containerDim, gridHook.gridSize);
 
     const canRunSimulation = useMemo(
-        () => !hasGridBlockers(gridHook.grid, errorLookup),
-        [gridHook.grid, errorLookup]
+        () => hasActiveScheme && !hasGridBlockers(gridHook.grid, errorLookup),
+        [hasActiveScheme, gridHook.grid, errorLookup]
     );
 
     // Prune blockedTileKeys when tiles are fixed
@@ -107,6 +111,7 @@ const TileGridCanvas = () => {
     }, [gridHook]);
 
     const handleToggleMode = useCallback(() => {
+        if (!hasActiveScheme) return;
         if (appMode === 'editor') {
             if (!canRunSimulation) {
                 const faultyKeys = new Set<string>();
@@ -127,7 +132,7 @@ const TileGridCanvas = () => {
             resetGridVacuumToAir();
             setAppMode('editor');
         }
-    }, [appMode, canRunSimulation, gridHook.grid, errorLookup, resetGridVacuumToAir]);
+    }, [appMode, hasActiveScheme, canRunSimulation, gridHook.grid, errorLookup, resetGridVacuumToAir]);
 
     // Escape key exits simulation
     useEffect(() => {
@@ -317,45 +322,71 @@ const TileGridCanvas = () => {
             <div ref={mainContentRef} className="flex-1 flex min-h-0 overflow-hidden bg-gray-100">
                 {renderSide('left')}
 
-                {/* Grid canvas */}
+                {/* Grid canvas or empty state */}
                 <div className={`flex-1 flex flex-col min-w-0 bg-white rounded-lg shadow-lg p-4 my-2 transition-all ${dropPreviewSide ? 'ring-2 ring-blue-300 ring-offset-1' : ''} ${appMode === 'simulation' ? 'ring-2 ring-green-400/40' : ''}`}>
-                    <div className="flex items-center justify-between mb-2">
-                        <h2 className="text-lg font-semibold text-gray-700">System Diagram</h2>
-                        <div className="flex items-center gap-3">
-                            {appMode === 'simulation' && (
-                                <span className="text-xs text-green-600 font-medium flex items-center gap-1">
-                                    <span className="inline-block w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse" />
-                                    Simulation running
-                                </span>
-                            )}
-                            {fileOps.currentFileName && (
-                                <div className="text-xs text-gray-600">
-                                    <span className="font-semibold">File:</span> {fileOps.currentFileName}.json
-                                </div>
-                            )}
+                    {hasActiveScheme && (
+                        <div className="flex items-center justify-between mb-2">
+                            <h2 className="text-lg font-semibold text-gray-700">System Diagram</h2>
+                            <div className="flex items-center gap-3">
+                                {appMode === 'simulation' && (
+                                    <span className="text-xs text-green-600 font-medium flex items-center gap-1">
+                                        <span className="inline-block w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse" />
+                                        Simulation running
+                                    </span>
+                                )}
+                                {fileOps.currentFileName && (
+                                    <div className="text-xs text-gray-600">
+                                        <span className="font-semibold">File:</span> {fileOps.currentFileName}.json
+                                    </div>
+                                )}
+                            </div>
                         </div>
-                    </div>
+                    )}
 
                     <div
                         ref={containerRef}
                         className={`flex-1 rounded-lg overflow-hidden flex items-center justify-center transition-colors ${
-                            appMode === 'simulation' ? 'bg-gray-900/5' : 'bg-gray-200'
+                            hasActiveScheme
+                                ? (appMode === 'simulation' ? 'bg-gray-900/5' : 'bg-gray-200')
+                                : 'bg-gray-50 border-2 border-dashed border-gray-200 flex-col'
                         }`}
                     >
-                        <TileGrid
-                            grid={gridHook.grid}
-                            gridSize={gridHook.gridSize}
-                            layout={layout}
-                            errorLookup={errorLookup}
-                            lastControlChange={gridHook.lastControlChange}
-                            onMouseDown={handleMouseDown}
-                            onMouseMove={handleMouseMove}
-                            onMouseUp={handleMouseUp}
-                            onContextMenu={handleRightClick}
-                            onControlClick={handleControlClick}
-                            appMode={appMode}
-                            blockedTileKeys={blockedTileKeys}
-                        />
+                        {hasActiveScheme ? (
+                            <TileGrid
+                                grid={gridHook.grid}
+                                gridSize={gridHook.gridSize}
+                                layout={layout}
+                                errorLookup={errorLookup}
+                                lastControlChange={gridHook.lastControlChange}
+                                onMouseDown={handleMouseDown}
+                                onMouseMove={handleMouseMove}
+                                onMouseUp={handleMouseUp}
+                                onContextMenu={handleRightClick}
+                                onControlClick={handleControlClick}
+                                appMode={appMode}
+                                blockedTileKeys={blockedTileKeys}
+                            />
+                        ) : (
+                            <>
+                                <div className="text-gray-400 text-6xl mb-4">📐</div>
+                                <h2 className="text-xl font-semibold text-gray-500 mb-2">No scheme open</h2>
+                                <p className="text-sm text-gray-400 mb-6">Create a new scheme or open an existing one to get started.</p>
+                                <div className="flex gap-3">
+                                    <button
+                                        onClick={() => setActiveDialog('new')}
+                                        className="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors font-medium text-sm flex items-center gap-2"
+                                    >
+                                        ✨ New Scheme
+                                    </button>
+                                    <button
+                                        onClick={() => setActiveDialog('open')}
+                                        className="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors font-medium text-sm flex items-center gap-2"
+                                    >
+                                        📁 Open File
+                                    </button>
+                                </div>
+                            </>
+                        )}
                     </div>
                 </div>
 
