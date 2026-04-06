@@ -276,6 +276,26 @@ const applyMixedPressureBridgeVacuum = (grid: Grid, valves: TilePosition[]): voi
 
 let lastAirVacuumBridgeValveKeys = new Set<string>();
 
+// ─── HV pump inlet check (for warning only) ──────────────────────────────────
+
+/**
+ * Returns true if the inlet side of the HV pump has sufficient vacuum
+ * (FORE_VACUUM or HIGH_VACUUM). Used for the informational warning only —
+ * does not block activation.
+ */
+const hvPumpInletHasForevacuum = (grid: Grid, row: number, col: number): boolean => {
+    const tile = grid[row][col];
+    const dirs = getHvPumpDirections(tile, grid, row, col);
+    if (!dirs) return false;
+    const pumpKey = createPositionKey(row, col);
+    const {row: inletRow, col: inletCol} = getNeighborPosition(row, col, dirs.inlet);
+    const inletTiles = getConnectedTilesExcluding(grid, inletRow, inletCol, pumpKey, new Set(), 'pump');
+    return inletTiles.some(({row: r, col: c}) => {
+        const vacuum = grid[r][c].state.vacuum;
+        return vacuum === VACUUM_STATES.FORE_VACUUM || vacuum === VACUUM_STATES.HIGH_VACUUM;
+    });
+};
+
 // ─── Core system vacuum application ──────────────────────────────────────────
 
 const applyVacuumToSystem = (
@@ -293,7 +313,10 @@ const applyVacuumToSystem = (
 
     const firstActivePump = tiles.find(({row, col}) => {
         const t = grid[row][col];
-        return isPump(t.component?.id) && t.state.control === 'on';
+        if (!isPump(t.component?.id) || t.state.control !== 'on') return false;
+        // HV pump only contributes vacuum when its inlet prerequisite is satisfied
+        if (isHvPump(t.component?.id) && !hvPumpInletHasForevacuum(grid, row, col)) return false;
+        return true;
     });
 
     if (firstActivePump) {
@@ -323,13 +346,27 @@ export const recalculateSimulationState = (grid: Grid): Grid => {
         airVacuumValves.map(({row, col}) => createPositionKey(row, col)),
     );
 
-    // The whole pipeline (including HV pump tiles) is one connected system.
-    // Vacuum propagates naturally — no special HV pump post-pass needed.
+    // Pass 1: apply vacuum from all non-HV pumps (and HV pumps whose inlet
+    // already has sufficient vacuum). This propagates fore-vacuum across the
+    // inlet side of any active-but-not-yet-eligible HV pump.
     const systems = findConnectedSystems(newGrid, 'pump');
 
     for (const tiles of systems.values()) {
         applyVacuumToSystem(newGrid, tiles);
     }
+
+    // Pass 2: now that fore-vacuum has propagated, re-check every active HV pump.
+    // If its inlet side now qualifies, apply HIGH_VACUUM to the entire connected
+    // system — same logic as turning the pump on normally.
+    newGrid.forEach((row, rowIndex) =>
+        row.forEach((tile, colIndex) => {
+            if (!isHvPump(tile.component?.id) || tile.state.control !== 'on') return;
+            if (!hvPumpInletHasForevacuum(newGrid, rowIndex, colIndex)) return;
+
+            const connectedTiles = getConnectedTiles(newGrid, rowIndex, colIndex, new Set(), 'pump');
+            applySafePumpVacuum(newGrid, connectedTiles, tile.component!.id);
+        }),
+    );
 
     applyMixedPressureBridgeVacuum(newGrid, mixedPressureValves);
     applyMixedPressureBridgeVacuum(newGrid, airVacuumValves);
@@ -339,43 +376,11 @@ export const recalculateSimulationState = (grid: Grid): Grid => {
     return newGrid;
 };
 
-// ─── HV pump activation prerequisite ─────────────────────────────────────────
-
-/**
- * Returns true if the inlet side of the HV pump has forevacuum.
- * Excludes the pump tile itself from the traversal so only its inlet
- * neighbourhood is checked.
- */
-const hvPumpInletHasForevacuum = (grid: Grid, row: number, col: number): boolean => {
-    const tile = grid[row][col];
-    const dirs = getHvPumpDirections(tile, grid, row, col);
-    if (!dirs) return false;
-    const pumpKey = createPositionKey(row, col);
-    const {row: inletRow, col: inletCol} = getNeighborPosition(row, col, dirs.inlet);
-    const inletTiles = getConnectedTilesExcluding(grid, inletRow, inletCol, pumpKey, new Set(), 'pump');
-    return inletTiles.some(({row: r, col: c}) =>
-        grid[r][c].state.vacuum === VACUUM_STATES.FORE_VACUUM,
-    );
-};
 
 // ─── Public control actions ────────────────────────────────────────────────────
 
 export const activatePump = (grid: Grid, row: number, col: number): SimulationResult => {
     if (!isPump(grid[row][col].component?.id)) return {updatedGrid: grid, errors: []};
-
-    // HV pump: require forevacuum on inlet side before allowing activation
-    if (isHvPump(grid[row][col].component?.id) && !hvPumpInletHasForevacuum(grid, row, col)) {
-        return {
-            updatedGrid: grid,
-            errors: [{
-                row,
-                col,
-                message: HV_PUMP_FOREVACUUM_REQUIRED_MESSAGE,
-                severity: 'error',
-            }],
-        };
-    }
-
     const newGrid = cloneGridForSimulation(grid);
     newGrid[row][col].state.control = 'on';
     return {updatedGrid: recalculateSimulationState(newGrid), errors: []};
@@ -417,7 +422,7 @@ export const getControlFlickerTiles = (
     const tile = grid[lastControlChange.row]?.[lastControlChange.col];
     if (!tile?.component) return [];
 
-    if (isPump(tile.component.id) && tile.state.control === 'on') {
+    if (isPump(tile.component.id) && !isHvPump(tile.component.id) && tile.state.control === 'on') {
         const connected = getConnectedTiles(
             grid, lastControlChange.row, lastControlChange.col, new Set(), 'pump',
         );
@@ -440,6 +445,16 @@ export const getControlFlickerTiles = (
         )
             ? [lastControlChange]
             : [];
+    }
+
+    // HV pump: flicker if missing forevacuum on inlet, OR if venting valve is open (same as other pumps)
+    if (isHvPump(tile.component.id) && tile.state.control === 'on') {
+        const connected = getConnectedTiles(
+            grid, lastControlChange.row, lastControlChange.col, new Set(), 'pump',
+        );
+        const ventingHazard = hasOpenVentingValve(grid, connected);
+        const prereqMissing = !hvPumpInletHasForevacuum(grid, lastControlChange.row, lastControlChange.col);
+        return (ventingHazard || prereqMissing) ? [lastControlChange] : [];
     }
 
     return [];
@@ -485,6 +500,21 @@ export const validateGrid = (grid: Grid): SimulationError[] => {
             severity: 'error',
         });
     });
+
+    // HV pump running without forevacuum on inlet side
+    grid.forEach((row, rowIndex) =>
+        row.forEach((tile, colIndex) => {
+            if (!isHvPump(tile.component?.id)) return;
+            if (tile.state.control !== 'on') return;
+            if (hvPumpInletHasForevacuum(grid, rowIndex, colIndex)) return;
+            errors.push({
+                row: rowIndex,
+                col: colIndex,
+                message: HV_PUMP_FOREVACUUM_REQUIRED_MESSAGE,
+                severity: 'warning',
+            });
+        }),
+    );
 
     return errors;
 };

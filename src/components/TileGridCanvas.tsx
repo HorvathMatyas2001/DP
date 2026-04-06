@@ -187,7 +187,8 @@ const TileGridCanvas = () => {
 
     // ── Panel rendering ───────────────────────────────────────────────────────
 
-    const selectedTileData = selectedTile ? gridHook.grid[selectedTile.row]?.[selectedTile.col] : null;
+    const selectedTileData = selectedTile ?
+        gridHook.grid[selectedTile.row]?.[selectedTile.col] : null;
 
     const renderPanel = useCallback((panelId: PanelId) => {
         if (panelId === 'componentPalette') {
