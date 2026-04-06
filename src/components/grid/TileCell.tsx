@@ -1,15 +1,13 @@
 import React from 'react';
-import {Grid, Tile} from '../../types';
+import {Grid, GridSize, Tile, AppMode} from '../../types';
 import {TileLayoutResult} from '../../hooks/useTileLayout';
 import TileConnection from '../tile/TileConnection';
 import TileStatusIndicator from '../tile/TileStatusIndicator';
-import {getTileLabel, getVacuumDisplay} from '../../utils/componentMetadata';
+import {getTileLabel, getVacuumDisplay, isControllable, isHvPump, isValve, isVentingValve} from '../../utils/componentMetadata';
 import {createValidationErrorMap, getTileStatus} from '../../utils/validationHelpers';
-import {isControllable, isHvPump, isValve, isVentingValve} from '../../utils/componentMetadata';
+import {getControlDisplay} from '../../utils/controlDisplay';
 import {getValveSegments, getValveSplitAxis} from '../../utils/valveVisualization';
 import {getHvPumpSegments, getIncomingHvPumpInletDirections} from '../../utils/hvPumpHelpers';
-import {GridSize} from '../../types';
-import {AppMode} from '../../types';
 
 interface GridTileProps {
     tile: Tile;
@@ -72,6 +70,7 @@ const TileCell: React.FC<GridTileProps> = ({
         : 0;
 
     const vacuumDisplay = getVacuumDisplay(tile.state.vacuum);
+    const controlDisplay = getControlDisplay(tile.state.control);
     const isRegularValve = tile.component?.id === 'valve';
     const isHvPumpTile = isHvPump(tile.component?.id);
 
@@ -166,22 +165,23 @@ const TileCell: React.FC<GridTileProps> = ({
                                     minHeight: `${layout.controlMinHeight}px`,
                                     display: 'flex',
                                     flexDirection: getValveSplitAxis(valveSegments) === 'vertical' ? 'column' : 'row',
-                                    overflow: 'hidden'
                                 }}
                             >
                                 {valveSegments.map(({direction, vacuum}, index) => {
                                     const sideDisplay = getVacuumDisplay(vacuum);
-                                    const splitAxis = getValveSplitAxis(valveSegments);
                                     return (
                                         <div
-                                            key={`${direction}-${vacuum}`}
-                                            className="flex-1 flex items-center justify-center"
+                                            key={direction}
                                             style={{
+                                                flex: 1,
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'center',
                                                 fontSize: `${Math.max(6, Math.floor(layout.baseScale * 0.09))}px`,
                                                 backgroundColor: sideDisplay.color,
                                                 color: sideDisplay.textColor,
-                                                borderTop: splitAxis === 'vertical' && index > 0 ? '1px solid #111827' : 'none',
-                                                borderLeft: splitAxis === 'horizontal' && index > 0 ? '1px solid #111827' : 'none'
+                                                borderTop: getValveSplitAxis(valveSegments) === 'vertical' && index > 0 ? '1px solid #111827' : 'none',
+                                                borderLeft: getValveSplitAxis(valveSegments) === 'horizontal' && index > 0 ? '1px solid #111827' : 'none'
                                             }}
                                             title={`${direction}: ${sideDisplay.label}`}
                                         >
@@ -192,7 +192,7 @@ const TileCell: React.FC<GridTileProps> = ({
                             </div>
                         )}
 
-                        {/* Split-vacuum badge for HV pump */}
+                        {/* Split-vacuum badge for HV pumps */}
                         {showHvPumpSplitBadge && (
                             <div
                                 className="rounded font-bold border border-black text-center flex-1 overflow-hidden"
@@ -200,7 +200,6 @@ const TileCell: React.FC<GridTileProps> = ({
                                     minHeight: `${layout.controlMinHeight}px`,
                                     display: 'flex',
                                     flexDirection: getValveSplitAxis(hvPumpSegments) === 'vertical' ? 'column' : 'row',
-                                    overflow: 'hidden'
                                 }}
                             >
                                 {hvPumpSegments.map(({direction, vacuum, isInlet}, index) => {
@@ -208,7 +207,7 @@ const TileCell: React.FC<GridTileProps> = ({
                                     const splitAxis = getValveSplitAxis(hvPumpSegments);
                                     return (
                                         <div
-                                            key={`${direction}-${vacuum}-${isInlet}`}
+                                            key={direction}
                                             style={{
                                                 flex: isInlet ? 2 : 1,
                                                 display: 'flex',
@@ -268,18 +267,10 @@ const TileCell: React.FC<GridTileProps> = ({
                                     minWidth: `${layout.controlMinWidth}px`,
                                     padding: controlLayout.showControlText ? '2px 6px' : '2px',
                                     lineHeight: 1,
-                                    backgroundColor:
-                                        (tile.state.control === 'on' || tile.state.control === 'open')
-                                            ? '#22c55e'
-                                            : '#ef4444'
+                                    backgroundColor: controlDisplay.color,
                                 }}
                             >
-                                {controlLayout.showControlText
-                                    ? (tile.state.control === 'on' ? 'ON'
-                                        : tile.state.control === 'off' ? 'OFF'
-                                            : tile.state.control === 'open' ? 'OPEN'
-                                                : 'CLOSED')
-                                    : ''}
+                                {controlLayout.showControlText ? controlDisplay.label : ''}
                             </button>
                         )}
                     </div>

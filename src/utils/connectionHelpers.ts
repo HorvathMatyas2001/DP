@@ -1,8 +1,5 @@
 import {Tile, Grid, GridSize} from '../types';
 
-export type {Direction} from './direction';
-export {getDirectionBetween} from './direction';
-
 export const getConnectionCount = (tile: Tile): number => {
     let count = 0;
     if (tile.connections.UP) count++;

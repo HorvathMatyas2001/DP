@@ -1,8 +1,8 @@
-import {Grid} from '../types';
+import {Grid, TilePosition} from '../types';
 import {isValve, isVentingValve} from './componentMetadata';
 import {Direction, DIRECTION_MAP} from './direction';
 
-export type TilePosition = {row: number; col: number};
+export type {TilePosition} from '../types';
 export type FlowMode = 'pump' | 'vent';
 
 export const createPositionKey = (row: number, col: number): string => `${row},${col}`;

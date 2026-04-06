@@ -1,16 +1,15 @@
 import {Grid, Tile, TileStatus} from '../types';
 import {getConnectionCount} from './connectionHelpers';
+import {createPositionKey} from './graphTraversal';
 import {SimulationError} from '../services/simulationService';
 
 export type ValidationErrorMap = Map<string, SimulationError[]>;
-
-export const createErrorLookupKey = (row: number, col: number): string => `${row},${col}`;
 
 export const createValidationErrorMap = (errors: SimulationError[]): ValidationErrorMap => {
     const errorMap: ValidationErrorMap = new Map();
 
     errors.forEach((error) => {
-        const key = createErrorLookupKey(error.row, error.col);
+        const key = createPositionKey(error.row, error.col);
         const existingErrors = errorMap.get(key);
 
         if (existingErrors) {
@@ -36,7 +35,7 @@ export const getTileStatus = (tile: Tile, row: number, col: number, errorLookup:
         connectionCount < component.minConnections ||
         connectionCount > component.maxConnections;
 
-    const tileErrors = errorLookup.get(createErrorLookupKey(row, col)) ?? [];
+    const tileErrors = errorLookup.get(createPositionKey(row, col)) ?? [];
 
     const hasError = tileErrors.some(e => e.severity === 'error');
     const hasWarning = hasConnectionWarning || tileErrors.some(e => e.severity === 'warning');
@@ -44,16 +43,13 @@ export const getTileStatus = (tile: Tile, row: number, col: number, errorLookup:
     return {hasWarning, hasError};
 };
 
-// Returns full SimulationError objects (with severity) for a tile position
 export const getTileErrors = (row: number, col: number, errorLookup: ValidationErrorMap): SimulationError[] => {
-    return errorLookup.get(createErrorLookupKey(row, col)) ?? [];
+    return errorLookup.get(createPositionKey(row, col)) ?? [];
 };
 
 /**
  * Returns true if any component on the grid has a warning or error that would
- * block the simulation from running. This includes:
- * - Connection count violations (too few / too many connections)
- * - Any simulation-level warnings or errors in the errorLookup
+ * block the simulation from running.
  */
 export const hasGridBlockers = (grid: Grid, errorLookup: ValidationErrorMap): boolean => {
     for (let rowIndex = 0; rowIndex < grid.length; rowIndex++) {

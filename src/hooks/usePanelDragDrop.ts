@@ -1,5 +1,5 @@
 import React, {useCallback, useRef, useState} from 'react';
-import {PanelId, PanelLayoutState, PanelSide} from '../types';
+import {PanelId, PanelSide} from '../types';
 
 export interface DragState {
     panelId: PanelId;
@@ -74,46 +74,3 @@ export const usePanelDragDrop = ({
 
     return {dragState, dropPreviewSide, startDrag};
 };
-
-// ─── Panel layout state helpers ───────────────────────────────────────────────
-
-export const DEFAULT_PANEL_LAYOUT: PanelLayoutState = {
-    panels: {
-        componentPalette: {side: 'left', minimized: false, order: 0},
-        infoPanel: {side: 'right', minimized: false, order: 0},
-    },
-    activeTabBySide: {left: 'componentPalette', right: 'infoPanel'},
-};
-
-export const PANEL_WIDTH_FULL: Record<PanelId, number> = {
-    componentPalette: 220,
-    infoPanel: 280,
-};
-
-export const PANEL_WIDTH_SM: Record<PanelId, number> = {
-    componentPalette: 140,
-    infoPanel: 160,
-};
-
-export const PANEL_WIDTH_MD: Record<PanelId, number> = {
-    componentPalette: 180,
-    infoPanel: 220,
-};
-
-export const getPanelWidth = (panelId: PanelId, windowWidth: number): number => {
-    if (windowWidth < 768) return PANEL_WIDTH_SM[panelId];
-    if (windowWidth < 1200) return PANEL_WIDTH_MD[panelId];
-    return PANEL_WIDTH_FULL[panelId];
-};
-
-export const PANEL_TITLE: Record<PanelId, string> = {
-    componentPalette: 'Tools',
-    infoPanel: 'Info',
-};
-
-export const PANEL_ICON: Record<PanelId, string> = {
-    componentPalette: '🧰',
-    infoPanel: 'ℹ️',
-};
-
-export const RAIL_WIDTH = 40;

@@ -13,6 +13,13 @@ export const createEmptyGrid = (rows: number, cols: number): Grid => {
     );
 };
 
+export const cloneGrid = (grid: Grid): Grid =>
+    grid.map(row => row.map(tile => ({
+        ...tile,
+        connections: {...tile.connections},
+        state: {...tile.state},
+    })));
+
 export const calculateTileSize = (gridSize: GridSize, canvasWidth: number, canvasHeight: number, padding: number, estimatedGap: number) => {
     const availableW = canvasWidth - (padding * 2) - (gridSize.cols * estimatedGap);
     const availableH = canvasHeight - (padding * 2) - (gridSize.rows * estimatedGap);

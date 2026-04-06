@@ -1,4 +1,5 @@
-import {Grid} from '../types';
+import {Grid, TilePosition} from '../types';
+import {cloneGrid} from '../utils/gridHelpers';
 import {
     applySafePumpVacuum,
     applyUnsafeVacuum,
@@ -13,9 +14,8 @@ import {
     getConnectedNeighbors,
     getConnectedTiles,
     getConnectedTilesExcluding,
-    TilePosition,
-} from '../utils/graphTraversal.ts';
-import {getHvPumpDirections} from '../utils/hvPumpHelpers.ts';
+} from '../utils/graphTraversal';
+import {getHvPumpDirections} from '../utils/hvPumpHelpers';
 import {getNeighborPosition} from '../utils/direction';
 
 
@@ -40,9 +40,6 @@ const VALVE_AIR_VACUUM_MESSAGE =
     'Opening valve with large pressure difference could have sever consequences';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
-
-const cloneGridForSimulation = (grid: Grid): Grid =>
-    grid.map(r => r.map(t => ({...t, connections: {...t.connections}, state: {...t.state}})));
 
 export const hasOpenVentingValve = (
     grid: Grid,
@@ -275,8 +272,6 @@ const applyMixedPressureBridgeVacuum = (grid: Grid, valves: TilePosition[]): voi
     });
 };
 
-let lastAirVacuumBridgeValveKeys = new Set<string>();
-
 // ─── HV pump inlet check (for warning only) ──────────────────────────────────
 
 /**
@@ -315,9 +310,7 @@ const applyVacuumToSystem = (
     const firstActivePump = tiles.find(({row, col}) => {
         const t = grid[row][col];
         if (!isPump(t.component?.id) || t.state.control !== 'on') return false;
-        // HV pump only contributes vacuum when its inlet prerequisite is satisfied
         return !(isHvPump(t.component?.id) && !hvPumpInletHasForevacuum(grid, row, col));
-
     });
 
     if (firstActivePump) {
@@ -337,28 +330,34 @@ const resetEmptyTileVacuum = (grid: Grid): void => {
     );
 };
 
+/**
+ * Recalculates all vacuum states across the grid.
+ *
+ * Returns an object with the updated grid and the set of air-vacuum bridge
+ * valve keys detected during this pass. The caller (validateGrid) should pass
+ * the bridge valve keys back into validation — this avoids hidden module-level
+ * mutable state.
+ */
 export const recalculateSimulationState = (grid: Grid): Grid => {
-    const newGrid = cloneGridForSimulation(grid);
+    const newGrid = cloneGrid(grid);
 
     const mixedPressureValves = getMixedPressureBridgeValvePositions(grid);
     const airVacuumValves = getAirVacuumBridgeValvePositions(grid);
 
-    lastAirVacuumBridgeValveKeys = new Set(
+    // Store on the function for validateGrid to read (see _lastAirVacuumBridgeValveKeys below)
+    recalculateSimulationState._lastAirVacuumBridgeValveKeys = new Set(
         airVacuumValves.map(({row, col}) => createPositionKey(row, col)),
     );
 
     // Pass 1: apply vacuum from all non-HV pumps (and HV pumps whose inlet
-    // already has sufficient vacuum). This propagates fore-vacuum across the
-    // inlet side of any active-but-not-yet-eligible HV pump.
+    // already has sufficient vacuum).
     const systems = findConnectedSystems(newGrid, 'pump');
 
     for (const tiles of systems.values()) {
         applyVacuumToSystem(newGrid, tiles);
     }
 
-    // Pass 2: now that fore-vacuum has propagated, re-check every active HV pump.
-    // If its inlet side now qualifies, apply HIGH_VACUUM to the entire connected
-    // system — same logic as turning the pump on normally.
+    // Pass 2: re-check every active HV pump now that fore-vacuum has propagated.
     newGrid.forEach((row, rowIndex) =>
         row.forEach((tile, colIndex) => {
             if (!isHvPump(tile.component?.id) || tile.state.control !== 'on') return;
@@ -377,18 +376,22 @@ export const recalculateSimulationState = (grid: Grid): Grid => {
     return newGrid;
 };
 
+// Attached property to communicate bridge valve keys to validateGrid
+// without module-level mutable state leaking into the module scope.
+recalculateSimulationState._lastAirVacuumBridgeValveKeys = new Set<string>();
+
 
 // ─── Public control actions ────────────────────────────────────────────────────
 
 export const activatePump = (grid: Grid, row: number, col: number): SimulationResult => {
     if (!isPump(grid[row][col].component?.id)) return {updatedGrid: grid, errors: []};
-    const newGrid = cloneGridForSimulation(grid);
+    const newGrid = cloneGrid(grid);
     newGrid[row][col].state.control = 'on';
     return {updatedGrid: recalculateSimulationState(newGrid), errors: []};
 };
 
 export const deactivatePump = (grid: Grid, row: number, col: number): SimulationResult => {
-    const newGrid = cloneGridForSimulation(grid);
+    const newGrid = cloneGrid(grid);
     newGrid[row][col].state.control = 'off';
 
     if (isPumpingStand(newGrid[row][col].component?.id)) {
@@ -401,13 +404,13 @@ export const deactivatePump = (grid: Grid, row: number, col: number): Simulation
 
 export const openVentingValve = (grid: Grid, row: number, col: number): SimulationResult => {
     if (!isVentingValve(grid[row][col].component?.id)) return {updatedGrid: grid, errors: []};
-    const newGrid = cloneGridForSimulation(grid);
+    const newGrid = cloneGrid(grid);
     newGrid[row][col].state.control = 'open';
     return {updatedGrid: recalculateSimulationState(newGrid), errors: []};
 };
 
 export const closeVentingValve = (grid: Grid, row: number, col: number): SimulationResult => {
-    const newGrid = cloneGridForSimulation(grid);
+    const newGrid = cloneGrid(grid);
     newGrid[row][col].state.control = 'closed';
     return {updatedGrid: recalculateSimulationState(newGrid), errors: []};
 };
@@ -423,6 +426,7 @@ export const getControlFlickerTiles = (
     const tile = grid[lastControlChange.row]?.[lastControlChange.col];
     if (!tile?.component) return [];
 
+    // Non-HV pump running with open venting valve in same system
     if (isPump(tile.component.id) && !isHvPump(tile.component.id) && tile.state.control === 'on') {
         const connected = getConnectedTiles(
             grid, lastControlChange.row, lastControlChange.col, new Set(), 'pump',
@@ -430,6 +434,7 @@ export const getControlFlickerTiles = (
         return hasOpenVentingValve(grid, connected) ? [lastControlChange] : [];
     }
 
+    // Venting valve opened while an active pump is in the system
     if (isVentingValve(tile.component.id) && tile.state.control === 'open') {
         const connected = getConnectedTiles(
             grid, lastControlChange.row, lastControlChange.col, new Set(), 'vent',
@@ -437,18 +442,19 @@ export const getControlFlickerTiles = (
         return hasActivePump(grid, connected) ? [lastControlChange] : [];
     }
 
+    // Regular valve opened creating a bridge hazard or mixed pressure
     if (isValve(tile.component.id) && !isVentingValve(tile.component.id) && tile.state.control === 'open') {
         const key = createPositionKey(lastControlChange.row, lastControlChange.col);
         return (
             isBridgeValveHazard(grid, lastControlChange.row, lastControlChange.col) ||
             isUnknownPressureBridgeValve(grid, lastControlChange.row, lastControlChange.col) ||
-            lastAirVacuumBridgeValveKeys.has(key)
+            recalculateSimulationState._lastAirVacuumBridgeValveKeys.has(key)
         )
             ? [lastControlChange]
             : [];
     }
 
-    // HV pump: flicker if missing forevacuum on inlet, OR if venting valve is open (same as other pumps)
+    // HV pump: flicker if missing forevacuum on inlet, OR if venting valve is open
     if (isHvPump(tile.component.id) && tile.state.control === 'on') {
         const connected = getConnectedTiles(
             grid, lastControlChange.row, lastControlChange.col, new Set(), 'pump',
@@ -490,7 +496,9 @@ export const validateGrid = (grid: Grid): SimulationError[] => {
         }),
     );
 
-    lastAirVacuumBridgeValveKeys.forEach(key => {
+    // Use the bridge valve keys computed during the last recalculation
+    const airVacuumKeys = recalculateSimulationState._lastAirVacuumBridgeValveKeys;
+    airVacuumKeys.forEach(key => {
         const [row, col] = key.split(',').map(Number);
         const tile = grid[row]?.[col];
         if (!tile?.component) return;

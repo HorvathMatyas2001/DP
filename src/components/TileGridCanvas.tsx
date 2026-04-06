@@ -11,37 +11,44 @@ import {useFileOperations} from '../hooks/useFileOperations';
 import {useTileLayout} from '../hooks/useTileLayout';
 import {useGridInteractions} from '../hooks/useGridInteractions';
 import {useTileGridFileController} from '../hooks/useTileGridFileController';
-import {usePanelDragDrop, DEFAULT_PANEL_LAYOUT, getPanelWidth, PANEL_TITLE, PANEL_ICON, RAIL_WIDTH} from '../hooks/usePanelDragDrop';
-import {AppMode, Component, PanelId, PanelLayoutState, PanelSide, TilePosition} from '../types';
+import {usePanelDragDrop} from '../hooks/usePanelDragDrop';
+import {usePanelLayout} from '../hooks/usePanelLayout';
+import {AppMode, Component, PanelId, PanelSide, TilePosition} from '../types';
 import {COMPONENTS, DIMENSION_LIMITS} from '../utils/constants';
+import {getPanelWidth, PANEL_TITLE, PANEL_ICON, RAIL_WIDTH} from '../utils/panelConfig';
 import {createValidationErrorMap, hasGridBlockers, getTileStatus} from '../utils/validationHelpers';
+import {createPositionKey} from '../utils/graphTraversal';
 import {getControlFlickerTiles, validateGrid} from '../services/simulationService';
 import {VACUUM_STATES} from '../services/simulation/vacuumPolicy';
+import {getDefaultControlState} from '../utils/componentMetadata';
+
+// ─── Dialog state ─────────────────────────────────────────────────────────────
+
+type DialogType = 'new' | 'saveAs' | 'open' | null;
+
+// ─── Component ────────────────────────────────────────────────────────────────
 
 const TileGridCanvas = () => {
     const containerRef = useRef<HTMLDivElement>(null);
     const mainContentRef = useRef<HTMLDivElement>(null);
     const [containerDim, setContainerDim] = useState({width: 0, height: 0});
     const [windowWidth, setWindowWidth] = useState(window.innerWidth);
-    const [showNewFileDialog, setShowNewFileDialog] = useState(false);
-    const [showSaveAsDialog, setShowSaveAsDialog] = useState(false);
-    const [showOpenFileDialog, setShowOpenFileDialog] = useState(false);
+    const [activeDialog, setActiveDialog] = useState<DialogType>(null);
     const [selectedComponent, setSelectedComponent] = useState<Component | null | undefined>(undefined);
     const [selectedTile, setSelectedTile] = useState<TilePosition | null>(null);
-    const [panelLayout, setPanelLayout] = useState<PanelLayoutState>(DEFAULT_PANEL_LAYOUT);
     const [appMode, setAppMode] = useState<AppMode>('editor');
 
     /**
-     * The set of tile keys ("row,col") that had errors/warnings at the exact
-     * moment the user clicked play and was blocked. Only these tiles get a red
-     * border — tiles placed after the attempt are never included.
-     * A key is pruned automatically when that tile's issues are resolved.
-     * The set is cleared when the simulation starts successfully.
+     * Tile keys ("row,col") that had errors/warnings when play was blocked.
+     * Pruned automatically as tiles are fixed; cleared on successful simulation start.
      */
     const [blockedTileKeys, setBlockedTileKeys] = useState<Set<string>>(new Set());
 
     const gridHook = useGrid(8, 8);
     const fileOps = useFileOperations();
+    const {panelLayout, panelIdsBySide, movePanelToSide, togglePanel, getActivePanelId} = usePanelLayout();
+
+    // ── Validation & layout ───────────────────────────────────────────────────
 
     const gridErrors = useMemo(() => validateGrid(gridHook.grid), [gridHook.grid]);
     const errorLookup = useMemo(() => createValidationErrorMap(gridErrors), [gridErrors]);
@@ -52,9 +59,7 @@ const TileGridCanvas = () => {
         [gridHook.grid, errorLookup]
     );
 
-    // Prune keys from blockedTileKeys whose tile no longer has any issues.
-    // This makes individual red borders disappear as components are fixed/removed,
-    // without touching tiles that still have problems or tiles added later.
+    // Prune blockedTileKeys when tiles are fixed
     useEffect(() => {
         if (blockedTileKeys.size === 0) return;
         setBlockedTileKeys(prev => {
@@ -62,14 +67,12 @@ const TileGridCanvas = () => {
             prev.forEach(key => {
                 const [row, col] = key.split(',').map(Number);
                 const tile = gridHook.grid[row]?.[col];
-                // Keep the key (border stays) only if the tile still has issues
-                if (tile && getTileStatus(tile, row, col, errorLookup).hasError ||
-                    tile && getTileStatus(tile, row, col, errorLookup).hasWarning) {
+                if (!tile) return;
+                const status = getTileStatus(tile, row, col, errorLookup);
+                if (status.hasError || status.hasWarning) {
                     next.add(key);
                 }
-                // If tile has no component or no issues, key is dropped (border clears)
             });
-            // Avoid re-render if nothing changed
             if (next.size === prev.size) return prev;
             return next;
         });
@@ -95,9 +98,7 @@ const TileGridCanvas = () => {
                         ...tile.state,
                         vacuum: VACUUM_STATES.AIR,
                         control: tile.component?.activeElement
-                            ? (tile.component.id === 'valve' || tile.component.id === 'venting-valve'
-                                ? 'closed'
-                                : 'off')
+                            ? getDefaultControlState(tile.component)
                             : tile.state.control,
                     }
                 }))
@@ -108,31 +109,27 @@ const TileGridCanvas = () => {
     const handleToggleMode = useCallback(() => {
         if (appMode === 'editor') {
             if (!canRunSimulation) {
-                // Snapshot exactly which tiles are faulty right now
                 const faultyKeys = new Set<string>();
                 gridHook.grid.forEach((row, rowIndex) => {
                     row.forEach((tile, colIndex) => {
                         const status = getTileStatus(tile, rowIndex, colIndex, errorLookup);
                         if (status.hasError || status.hasWarning) {
-                            faultyKeys.add(`${rowIndex},${colIndex}`);
+                            faultyKeys.add(createPositionKey(rowIndex, colIndex));
                         }
                     });
                 });
                 setBlockedTileKeys(faultyKeys);
                 return;
             }
-            // Clean run — clear all blocked borders and start
             setBlockedTileKeys(new Set());
             setAppMode('simulation');
         } else {
             resetGridVacuumToAir();
             setAppMode('editor');
-            // blockedTileKeys intentionally NOT cleared — any still-broken
-            // components keep their red border after stopping simulation.
         }
     }, [appMode, canRunSimulation, gridHook.grid, errorLookup, resetGridVacuumToAir]);
 
-    // Escape key exits simulation mode
+    // Escape key exits simulation
     useEffect(() => {
         const handleKeyDown = (e: KeyboardEvent) => {
             if (e.key === 'Escape' && appMode === 'simulation') {
@@ -144,6 +141,8 @@ const TileGridCanvas = () => {
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, [appMode, resetGridVacuumToAir]);
 
+    // ── Interactions & file operations ────────────────────────────────────────
+
     const {handleMouseDown, handleMouseMove, handleMouseUp, handleRightClick, handleControlClick} =
         useGridInteractions({gridHook, selectedComponent, setSelectedTile, appMode});
 
@@ -151,8 +150,8 @@ const TileGridCanvas = () => {
         useTileGridFileController({
             fileOps,
             gridHook,
-            setShowSaveAsDialog,
-            setShowOpenFileDialog,
+            setShowSaveAsDialog: (show: boolean) => setActiveDialog(show ? 'saveAs' : null),
+            setShowOpenFileDialog: (show: boolean) => setActiveDialog(show ? 'open' : null),
             setSelectedComponent,
         });
 
@@ -198,51 +197,6 @@ const TileGridCanvas = () => {
         if (!success) alert(`Cannot remove: Grid minimum is ${DIMENSION_LIMITS.Y_MIN} rows`);
     }, [gridHook]);
 
-    // ── Panel layout helpers ──────────────────────────────────────────────────
-
-    const panelIdsBySide = useMemo<Record<PanelSide, PanelId[]>>(() => {
-        const sides: Record<PanelSide, PanelId[]> = {left: [], right: []};
-        (Object.entries(panelLayout.panels) as [PanelId, PanelLayoutState['panels'][PanelId]][])
-            .sort(([, a], [, b]) => a.order - b.order)
-            .forEach(([id, panel]) => sides[panel.side].push(id));
-        return sides;
-    }, [panelLayout.panels]);
-
-    const movePanelToSide = useCallback((panelId: PanelId, targetSide: PanelSide) => {
-        setPanelLayout(current => {
-            const targetOrder = Object.entries(current.panels)
-                .filter(([id, p]) => p.side === targetSide && id !== panelId).length;
-            return {
-                ...current,
-                panels: {
-                    ...current.panels,
-                    [panelId]: {...current.panels[panelId], side: targetSide, minimized: false, order: targetOrder},
-                },
-                activeTabBySide: {...current.activeTabBySide, [targetSide]: panelId},
-            };
-        });
-    }, []);
-
-    const handlePanelIconClick = useCallback((panelId: PanelId) => {
-        setPanelLayout(current => {
-            const panel = current.panels[panelId];
-            const side = panel.side;
-            const isCurrentlyShown = current.activeTabBySide[side] === panelId && !panel.minimized;
-            if (isCurrentlyShown) {
-                return {
-                    ...current,
-                    panels: {...current.panels, [panelId]: {...panel, minimized: true}},
-                    activeTabBySide: {...current.activeTabBySide, [side]: null as unknown as PanelId},
-                };
-            }
-            return {
-                ...current,
-                panels: {...current.panels, [panelId]: {...panel, minimized: false}},
-                activeTabBySide: {...current.activeTabBySide, [side]: panelId},
-            };
-        });
-    }, []);
-
     // ── Drag & drop ───────────────────────────────────────────────────────────
 
     const {dragState, dropPreviewSide, startDrag} = usePanelDragDrop({
@@ -252,8 +206,7 @@ const TileGridCanvas = () => {
 
     // ── Panel rendering ───────────────────────────────────────────────────────
 
-    const selectedTileData = selectedTile ?
-        gridHook.grid[selectedTile.row]?.[selectedTile.col] : null;
+    const selectedTileData = selectedTile ? gridHook.grid[selectedTile.row]?.[selectedTile.col] : null;
 
     const renderPanel = useCallback((panelId: PanelId) => {
         if (panelId === 'componentPalette') {
@@ -281,20 +234,13 @@ const TileGridCanvas = () => {
                 appMode={appMode}
             />
         );
-    }, [errorLookup, gridHook.clearGrid, handleControlClick, isSelectedTileFlickering, selectedComponent, selectedTile, selectedTileData, appMode]);
+    }, [errorLookup, gridHook.clearGrid, gridHook.grid, gridHook.swapHvPumpInlet, handleControlClick, isSelectedTileFlickering, selectedComponent, selectedTile, selectedTileData, appMode]);
 
     const renderSide = useCallback((side: PanelSide) => {
         const panelIds = panelIdsBySide[side];
         if (panelIds.length === 0) return null;
 
-        const activePanelId = (() => {
-            const preferred = panelLayout.activeTabBySide[side] as PanelId | null;
-            if (!preferred) return null;
-            const panel = panelLayout.panels[preferred];
-            if (panel && panel.side === side && !panel.minimized) return preferred;
-            return null;
-        })();
-
+        const activePanelId = getActivePanelId(side);
         const isRight = side === 'right';
         const isDropTarget = dragState !== null && dropPreviewSide === side;
         const contentWidth = activePanelId ? getPanelWidth(activePanelId, windowWidth) : 0;
@@ -311,7 +257,7 @@ const TileGridCanvas = () => {
                             key={panelId}
                             title={`${PANEL_TITLE[panelId]} — drag to move`}
                             onPointerDown={e => { e.preventDefault(); startDrag(panelId, e); }}
-                            onClick={() => handlePanelIconClick(panelId)}
+                            onClick={() => togglePanel(panelId)}
                             className={`relative w-8 h-8 rounded flex items-center justify-center text-base cursor-pointer select-none transition-all ${visible ? 'bg-blue-100 text-blue-700 shadow-sm' : 'text-gray-400 hover:bg-gray-100 hover:text-gray-700'}`}
                         >
                             {PANEL_ICON[panelId]}
@@ -342,19 +288,19 @@ const TileGridCanvas = () => {
             </div>
         );
     }, [
-        panelIdsBySide, panelLayout, dragState, dropPreviewSide,
-        startDrag, handlePanelIconClick, renderPanel, windowWidth,
+        panelIdsBySide, panelLayout, getActivePanelId, dragState, dropPreviewSide,
+        startDrag, togglePanel, renderPanel, windowWidth,
     ]);
 
-    // ─────────────────────────────────────────────────────────────────────────
+    // ─── Render ───────────────────────────────────────────────────────────────
 
     return (
         <div className="h-screen flex flex-col overflow-hidden bg-gray-100">
             <Header
-                onNew={() => setShowNewFileDialog(true)}
-                onOpen={() => setShowOpenFileDialog(true)}
+                onNew={() => setActiveDialog('new')}
+                onOpen={() => setActiveDialog('open')}
                 onSave={handleSave}
-                onSaveAs={() => setShowSaveAsDialog(true)}
+                onSaveAs={() => setActiveDialog('saveAs')}
                 onAddColumnLeft={() => handleAddColumn('left')}
                 onAddColumnRight={() => handleAddColumn('right')}
                 onAddRowTop={() => handleAddRow('top')}
@@ -428,18 +374,19 @@ const TileGridCanvas = () => {
                 </div>
             )}
 
-            {showNewFileDialog && (
-                <NewFileDialog onClose={() => setShowNewFileDialog(false)} onCreate={handleCreateNewFile} />
+            {/* Dialogs */}
+            {activeDialog === 'new' && (
+                <NewFileDialog onClose={() => setActiveDialog(null)} onCreate={handleCreateNewFile} />
             )}
-            {showSaveAsDialog && (
+            {activeDialog === 'saveAs' && (
                 <SaveAsDialog
                     initialFileName={fileOps.currentFileName || 'untitled'}
-                    onClose={() => setShowSaveAsDialog(false)}
+                    onClose={() => setActiveDialog(null)}
                     onSaveAs={handleSaveAs}
                 />
             )}
-            {showOpenFileDialog && (
-                <OpenFileDialog onClose={() => setShowOpenFileDialog(false)} onOpen={handleOpen} />
+            {activeDialog === 'open' && (
+                <OpenFileDialog onClose={() => setActiveDialog(null)} onOpen={handleOpen} />
             )}
         </div>
     );

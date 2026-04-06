@@ -1,11 +1,11 @@
 import React, {useMemo} from 'react';
-import {Grid, GridSize} from '../../types';
+import {Grid, GridSize, TilePosition} from '../../types';
 import {TileLayoutResult} from '../../hooks/useTileLayout';
 import {createValidationErrorMap} from '../../utils/validationHelpers';
+import {createPositionKey} from '../../utils/graphTraversal';
 import {getControlFlickerTiles} from '../../services/simulationService';
-import {TilePosition} from '../../types';
 import {CANVAS_CONFIG} from '../../utils/constants';
-import TileCell from './TileCell.tsx';
+import TileCell from './TileCell';
 import {AppMode} from '../../types';
 
 interface TileGridProps {
@@ -20,7 +20,6 @@ interface TileGridProps {
     onContextMenu: (row: number, col: number, e: React.MouseEvent) => void;
     onControlClick: (row: number, col: number, e: React.MouseEvent) => void;
     appMode: AppMode;
-    /** Keys ("row,col") of tiles that were faulty when play was last blocked. */
     blockedTileKeys: Set<string>;
 }
 
@@ -39,7 +38,7 @@ const TileGrid: React.FC<TileGridProps> = ({
                                                blockedTileKeys,
                                            }) => {
     const controlFlickerKeySet = useMemo(() => new Set(
-        getControlFlickerTiles(grid, lastControlChange).map(({row, col}) => `${row},${col}`)
+        getControlFlickerTiles(grid, lastControlChange).map(({row, col}) => createPositionKey(row, col))
     ), [grid, lastControlChange]);
 
     const gridStyle = useMemo(() => ({
@@ -59,7 +58,7 @@ const TileGrid: React.FC<TileGridProps> = ({
         width: '100%',
         height: '100%',
         borderWidth: `${layout.strokeWidth}px`,
-        borderStyle: 'solid',
+        borderStyle: 'solid' as const,
         borderColor: layout.strokeColor,
         borderRadius: `${layout.baseScale * 0.15}px`,
         padding: `${layout.tileInnerPadding}px`
@@ -73,29 +72,32 @@ const TileGrid: React.FC<TileGridProps> = ({
     return (
         <div style={gridStyle}>
             {grid.map((row, rowIndex) =>
-                row.map((tile, colIndex) => (
-                    <TileCell
-                        key={`${rowIndex}-${colIndex}`}
-                        tile={tile}
-                        rowIndex={rowIndex}
-                        colIndex={colIndex}
-                        gridSize={gridSize}
-                        grid={grid}
-                        layout={layout}
-                        errorLookup={errorLookup}
-                        isControlFlickering={controlFlickerKeySet.has(`${rowIndex},${colIndex}`)}
-                        tileWrapperStyle={tileWrapperStyle}
-                        tileSurfaceStyle={tileSurfaceStyle}
-                        controlsContainerStyle={controlsContainerStyle}
-                        onMouseDown={onMouseDown}
-                        onMouseMove={onMouseMove}
-                        onMouseUp={onMouseUp}
-                        onContextMenu={onContextMenu}
-                        onControlClick={onControlClick}
-                        appMode={appMode}
-                        showErrorBorder={blockedTileKeys.has(`${rowIndex},${colIndex}`)}
-                    />
-                ))
+                row.map((tile, colIndex) => {
+                    const key = createPositionKey(rowIndex, colIndex);
+                    return (
+                        <TileCell
+                            key={key}
+                            tile={tile}
+                            rowIndex={rowIndex}
+                            colIndex={colIndex}
+                            gridSize={gridSize}
+                            grid={grid}
+                            layout={layout}
+                            errorLookup={errorLookup}
+                            isControlFlickering={controlFlickerKeySet.has(key)}
+                            tileWrapperStyle={tileWrapperStyle}
+                            tileSurfaceStyle={tileSurfaceStyle}
+                            controlsContainerStyle={controlsContainerStyle}
+                            onMouseDown={onMouseDown}
+                            onMouseMove={onMouseMove}
+                            onMouseUp={onMouseUp}
+                            onContextMenu={onContextMenu}
+                            onControlClick={onControlClick}
+                            appMode={appMode}
+                            showErrorBorder={blockedTileKeys.has(key)}
+                        />
+                    );
+                })
             )}
         </div>
     );
