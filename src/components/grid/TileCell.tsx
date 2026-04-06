@@ -9,7 +9,7 @@ import {isControllable, isHvPump, isValve, isVentingValve} from '../../utils/com
 import {getValveSegments, getValveSplitAxis} from '../../utils/valveVisualization';
 import {getHvPumpSegments, getIncomingHvPumpInletDirections} from '../../utils/hvPumpHelpers';
 import {GridSize} from '../../types';
-import {AppMode} from '../../types/appMode.ts';
+import {AppMode} from '../../types';
 
 interface GridTileProps {
     tile: Tile;
@@ -37,7 +37,7 @@ interface GridTileProps {
     showErrorBorder: boolean;
 }
 
-const GridTile: React.FC<GridTileProps> = ({
+const TileCell: React.FC<GridTileProps> = ({
                                                tile,
                                                rowIndex,
                                                colIndex,
@@ -302,4 +302,4 @@ const GridTile: React.FC<GridTileProps> = ({
     );
 };
 
-export default GridTile;
+export default TileCell;

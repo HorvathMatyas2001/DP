@@ -1,4 +1,4 @@
-import {useCallback, useRef, useState} from 'react';
+import React, {useCallback, useRef, useState} from 'react';
 import {PanelId, PanelLayoutState, PanelSide} from '../types';
 
 export interface DragState {

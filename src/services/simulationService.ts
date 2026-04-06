@@ -315,8 +315,8 @@ const applyVacuumToSystem = (
         const t = grid[row][col];
         if (!isPump(t.component?.id) || t.state.control !== 'on') return false;
         // HV pump only contributes vacuum when its inlet prerequisite is satisfied
-        if (isHvPump(t.component?.id) && !hvPumpInletHasForevacuum(grid, row, col)) return false;
-        return true;
+        return !(isHvPump(t.component?.id) && !hvPumpInletHasForevacuum(grid, row, col));
+
     });
 
     if (firstActivePump) {

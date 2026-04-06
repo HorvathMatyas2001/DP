@@ -5,8 +5,8 @@ import {createValidationErrorMap} from '../../utils/validationHelpers';
 import {getControlFlickerTiles} from '../../services/simulationService';
 import {TilePosition} from '../../types';
 import {CANVAS_CONFIG} from '../../utils/constants';
-import GridTile from './GridTile';
-import {AppMode} from '../../types/appMode.ts';
+import TileCell from './TileCell.tsx';
+import {AppMode} from '../../types';
 
 interface TileGridProps {
     grid: Grid;
@@ -74,7 +74,7 @@ const TileGrid: React.FC<TileGridProps> = ({
         <div style={gridStyle}>
             {grid.map((row, rowIndex) =>
                 row.map((tile, colIndex) => (
-                    <GridTile
+                    <TileCell
                         key={`${rowIndex}-${colIndex}`}
                         tile={tile}
                         rowIndex={rowIndex}

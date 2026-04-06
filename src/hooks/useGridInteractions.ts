@@ -1,6 +1,6 @@
 import {MouseEvent, useCallback} from 'react';
 import {Component, TilePosition} from '../types';
-import {AppMode} from '../types/appMode.ts';
+import {AppMode} from '../types';
 import {useGrid} from './useGrid';
 
 type UseGridInteractionsParams = {

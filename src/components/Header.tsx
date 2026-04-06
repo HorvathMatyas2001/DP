@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from 'react';
-import {AppMode} from '../types/appMode';
+import {AppMode} from '../types';
 
 interface HeaderProps {
     onNew: () => void;
