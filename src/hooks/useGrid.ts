@@ -1,6 +1,7 @@
 import {useCallback, useState} from 'react';
 import {Grid, GridSize, Tile, Component, TilePosition} from '../types';
 import {createEmptyGrid, createEmptyTile} from '../utils/gridHelpers';
+import {DIMENSION_LIMITS} from '../utils/constants';
 import {
     disconnectTile as disconnectTileHelper,
     connectTiles as connectTilesHelper,
@@ -181,32 +182,40 @@ export const useGrid = (initialRows: number = 8, initialCols: number = 8) => {
 
     // ─── Grid resize helpers ──────────────────────────────────────────────────
 
-    const addColumnLeft = useCallback(() => {
+    const addColumnLeft = useCallback((): boolean => {
+        if (gridSize.cols >= DIMENSION_LIMITS.X_MAX) return false;
         const newGrid = grid.map(row => [createEmptyTile(), ...row]);
         setGrid(newGrid);
         setGridSize({rows: gridSize.rows, cols: gridSize.cols + 1});
+        return true;
     }, [grid, gridSize.rows, gridSize.cols]);
 
-    const addColumnRight = useCallback(() => {
+    const addColumnRight = useCallback((): boolean => {
+        if (gridSize.cols >= DIMENSION_LIMITS.X_MAX) return false;
         const newGrid = grid.map(row => [...row, createEmptyTile()]);
         setGrid(newGrid);
         setGridSize({rows: gridSize.rows, cols: gridSize.cols + 1});
+        return true;
     }, [grid, gridSize.rows, gridSize.cols]);
 
-    const addRowTop = useCallback(() => {
+    const addRowTop = useCallback((): boolean => {
+        if (gridSize.rows >= DIMENSION_LIMITS.Y_MAX) return false;
         const newRow = Array(gridSize.cols).fill(null).map(createEmptyTile);
         setGrid([newRow, ...grid]);
         setGridSize({rows: gridSize.rows + 1, cols: gridSize.cols});
+        return true;
     }, [grid, gridSize.rows, gridSize.cols]);
 
-    const addRowBottom = useCallback(() => {
+    const addRowBottom = useCallback((): boolean => {
+        if (gridSize.rows >= DIMENSION_LIMITS.Y_MAX) return false;
         const newRow = Array(gridSize.cols).fill(null).map(createEmptyTile);
         setGrid([...grid, newRow]);
         setGridSize({rows: gridSize.rows + 1, cols: gridSize.cols});
+        return true;
     }, [grid, gridSize.rows, gridSize.cols]);
 
     const removeColumnLeft = useCallback((): boolean => {
-        if (gridSize.cols <= 1) return false;
+        if (gridSize.cols <= DIMENSION_LIMITS.X_MIN) return false;
         const newGrid = grid.map(rowTiles => rowTiles.map(cloneTileForMutation));
         newGrid.forEach(rowTiles => {
             rowTiles[0].connections.RIGHT = false;
@@ -218,7 +227,7 @@ export const useGrid = (initialRows: number = 8, initialCols: number = 8) => {
     }, [grid, gridSize.rows, gridSize.cols, cloneTileForMutation]);
 
     const removeColumnRight = useCallback((): boolean => {
-        if (gridSize.cols <= 1) return false;
+        if (gridSize.cols <= DIMENSION_LIMITS.X_MIN) return false;
         const newGrid = grid.map(rowTiles => rowTiles.map(cloneTileForMutation));
         const lastCol = gridSize.cols - 1;
         newGrid.forEach(rowTiles => {
@@ -231,7 +240,7 @@ export const useGrid = (initialRows: number = 8, initialCols: number = 8) => {
     }, [grid, gridSize.rows, gridSize.cols, cloneTileForMutation]);
 
     const removeRowTop = useCallback((): boolean => {
-        if (gridSize.rows <= 1) return false;
+        if (gridSize.rows <= DIMENSION_LIMITS.Y_MIN) return false;
         const newGrid = grid.map(rowTiles => rowTiles.map(cloneTileForMutation));
         newGrid[0].forEach(tile => { tile.connections.DOWN = false; });
         if (newGrid[1]) newGrid[1].forEach(tile => { tile.connections.UP = false; });
@@ -241,7 +250,7 @@ export const useGrid = (initialRows: number = 8, initialCols: number = 8) => {
     }, [grid, gridSize.rows, gridSize.cols, cloneTileForMutation]);
 
     const removeRowBottom = useCallback((): boolean => {
-        if (gridSize.rows <= 1) return false;
+        if (gridSize.rows <= DIMENSION_LIMITS.Y_MIN) return false;
         const newGrid = grid.map(rowTiles => rowTiles.map(cloneTileForMutation));
         const lastRow = gridSize.rows - 1;
         newGrid[lastRow].forEach(tile => { tile.connections.UP = false; });

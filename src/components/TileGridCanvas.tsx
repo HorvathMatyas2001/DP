@@ -13,7 +13,7 @@ import {useGridInteractions} from '../hooks/useGridInteractions';
 import {useTileGridFileController} from '../hooks/useTileGridFileController';
 import {usePanelDragDrop, DEFAULT_PANEL_LAYOUT, getPanelWidth, PANEL_TITLE, PANEL_ICON, RAIL_WIDTH} from '../hooks/usePanelDragDrop';
 import {AppMode, Component, PanelId, PanelLayoutState, PanelSide, TilePosition} from '../types';
-import {COMPONENTS} from '../utils/constants';
+import {COMPONENTS, DIMENSION_LIMITS} from '../utils/constants';
 import {createValidationErrorMap} from '../utils/validationHelpers';
 import {getControlFlickerTiles, validateGrid} from '../services/simulationService';
 import {VACUUM_STATES} from '../services/simulation/vacuumPolicy';
@@ -123,14 +123,24 @@ const TileGridCanvas = () => {
 
     // ── Grid dimension actions ────────────────────────────────────────────────
 
+    const handleAddColumn = useCallback((direction: 'left' | 'right') => {
+        const success = direction === 'left' ? gridHook.addColumnLeft() : gridHook.addColumnRight();
+        if (!success) alert(`Cannot add: Grid maximum is ${DIMENSION_LIMITS.X_MAX} columns`);
+    }, [gridHook]);
+
+    const handleAddRow = useCallback((direction: 'top' | 'bottom') => {
+        const success = direction === 'top' ? gridHook.addRowTop() : gridHook.addRowBottom();
+        if (!success) alert(`Cannot add: Grid maximum is ${DIMENSION_LIMITS.Y_MAX} rows`);
+    }, [gridHook]);
+
     const handleRemoveColumn = useCallback((direction: 'left' | 'right') => {
         const success = direction === 'left' ? gridHook.removeColumnLeft() : gridHook.removeColumnRight();
-        if (!success) alert('Cannot remove: Grid must have at least 1 column');
+        if (!success) alert(`Cannot remove: Grid minimum is ${DIMENSION_LIMITS.X_MIN} columns`);
     }, [gridHook]);
 
     const handleRemoveRow = useCallback((direction: 'top' | 'bottom') => {
         const success = direction === 'top' ? gridHook.removeRowTop() : gridHook.removeRowBottom();
-        if (!success) alert('Cannot remove: Grid must have at least 1 row');
+        if (!success) alert(`Cannot remove: Grid minimum is ${DIMENSION_LIMITS.Y_MIN} rows`);
     }, [gridHook]);
 
     // ── Panel layout helpers ──────────────────────────────────────────────────
@@ -187,8 +197,7 @@ const TileGridCanvas = () => {
 
     // ── Panel rendering ───────────────────────────────────────────────────────
 
-    const selectedTileData = selectedTile ?
-        gridHook.grid[selectedTile.row]?.[selectedTile.col] : null;
+    const selectedTileData = selectedTile ? gridHook.grid[selectedTile.row]?.[selectedTile.col] : null;
 
     const renderPanel = useCallback((panelId: PanelId) => {
         if (panelId === 'componentPalette') {
@@ -290,10 +299,10 @@ const TileGridCanvas = () => {
                 onOpen={() => setShowOpenFileDialog(true)}
                 onSave={handleSave}
                 onSaveAs={() => setShowSaveAsDialog(true)}
-                onAddColumnLeft={gridHook.addColumnLeft}
-                onAddColumnRight={gridHook.addColumnRight}
-                onAddRowTop={gridHook.addRowTop}
-                onAddRowBottom={gridHook.addRowBottom}
+                onAddColumnLeft={() => handleAddColumn('left')}
+                onAddColumnRight={() => handleAddColumn('right')}
+                onAddRowTop={() => handleAddRow('top')}
+                onAddRowBottom={() => handleAddRow('bottom')}
                 onRemoveColumnLeft={() => handleRemoveColumn('left')}
                 onRemoveColumnRight={() => handleRemoveColumn('right')}
                 onRemoveRowTop={() => handleRemoveRow('top')}
