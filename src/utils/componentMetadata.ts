@@ -1,4 +1,7 @@
-import type {ComponentState} from '../types';
+import type {Component, ComponentState} from '../types';
+import {VACUUM_STATES} from '../services/simulation/vacuumPolicy';
+
+// ─── Component ID classification ──────────────────────────────────────────────
 
 const PUMP_COMPONENT_ID_LIST = ['pumping-stand', 'hv-pump', 'fore-vacuum'] as const;
 const VALVE_COMPONENT_ID_LIST = ['valve', 'venting-valve'] as const;
@@ -28,16 +31,22 @@ export const isHvPump = (componentId: ComponentId): boolean => componentId === '
 
 export const isControllable = (componentId: ComponentId): boolean => hasId(CONTROL_COMPONENT_IDS, componentId);
 
-export const getDefaultControlStateForComponent = (
-    componentId: ComponentId
-): ComponentState['control'] => {
-    if (!componentId) {
-        return 'closed';
-    }
+// ─── Control state helpers ────────────────────────────────────────────────────
 
-    return isValve(componentId) ? 'closed' : 'off';
+/**
+ * Returns the default control state for a component.
+ * Accepts either a Component object or null (convenience for call sites that
+ * have the full object rather than just the id).
+ */
+export const getDefaultControlState = (component: Component | null): ComponentState['control'] => {
+    if (!component) return 'closed';
+    return isValve(component.id) ? 'closed' : 'off';
 };
 
+/**
+ * Ensures a control value loaded from a file is valid for the given component type.
+ * Valves use open/closed; pumps use on/off.
+ */
 export const normalizeControlStateForComponent = (
     componentId: ComponentId,
     control: ComponentState['control'] | undefined
@@ -45,6 +54,19 @@ export const normalizeControlStateForComponent = (
     if (isValve(componentId)) {
         return control === 'open' ? 'open' : 'closed';
     }
-
     return control === 'on' ? 'on' : 'off';
 };
+
+// ─── Display helpers ──────────────────────────────────────────────────────────
+
+const VACUUM_STYLE: Record<ComponentState['vacuum'], { label: string; color: string; textColor: string }> = {
+    [VACUUM_STATES.AIR]: {label: 'Air', color: '#7faefd', textColor: '#111827'},
+    [VACUUM_STATES.FORE_VACUUM]: {label: 'Forevacuum', color: '#4a6180', textColor: '#ffffff'},
+    [VACUUM_STATES.HIGH_VACUUM]: {label: 'Vacuum', color: '#ffffff', textColor: '#111827'},
+    [VACUUM_STATES.Undefined]: {label: 'Undefined', color: '#f59e0b', textColor: '#111827'}
+};
+
+export const getVacuumDisplay = (vacuumState: ComponentState['vacuum']) => VACUUM_STYLE[vacuumState];
+
+export const getTileLabel = (component: Component, useShortLabel = true): string =>
+    useShortLabel ? component.shortLabel : component.name;

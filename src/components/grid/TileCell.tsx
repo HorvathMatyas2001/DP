@@ -3,7 +3,7 @@ import {Grid, Tile} from '../../types';
 import {TileLayoutResult} from '../../hooks/useTileLayout';
 import TileConnection from '../tile/TileConnection';
 import TileStatusIndicator from '../tile/TileStatusIndicator';
-import {getTileLabel, getVacuumDisplay} from '../../utils/componentStateHelpers';
+import {getTileLabel, getVacuumDisplay} from '../../utils/componentMetadata';
 import {createValidationErrorMap, getTileStatus} from '../../utils/validationHelpers';
 import {isControllable, isHvPump, isValve, isVentingValve} from '../../utils/componentMetadata';
 import {getValveSegments, getValveSplitAxis} from '../../utils/valveVisualization';

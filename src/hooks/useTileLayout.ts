@@ -1,7 +1,7 @@
 import {useMemo} from 'react';
 import {Tile} from '../types';
 import {CANVAS_CONFIG} from '../utils/constants';
-import {getVacuumDisplay} from '../utils/componentStateHelpers';
+import {getVacuumDisplay} from '../utils/componentMetadata';
 
 type ContainerDimensions = {
     width: number;

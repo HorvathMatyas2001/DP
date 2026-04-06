@@ -3,7 +3,7 @@ import {Tile, TilePosition} from '../../types';
 import {AppMode} from '../../types';
 import {getConnectionCount} from '../../utils/connectionHelpers';
 import {getTileErrors, ValidationErrorMap} from '../../utils/validationHelpers';
-import {getVacuumDisplay} from '../../utils/componentStateHelpers';
+import {getVacuumDisplay} from '../../utils/componentMetadata';
 import {isHvPump, isValve, isVentingValve} from '../../utils/componentMetadata';
 import {directionArrow, getHvPumpDirections, getHvPumpSideVacuum} from '../../utils/hvPumpHelpers';
 

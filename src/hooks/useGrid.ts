@@ -16,7 +16,7 @@ import {
     recalculateSimulationState
 } from '../services/simulationService';
 import {VACUUM_STATES} from '../services/simulation/vacuumPolicy';
-import {getDefaultControlState} from '../utils/componentStateHelpers';
+import {getDefaultControlState} from '../utils/componentMetadata';
 import {isHvPump, isPump, isValve, isVentingValve} from '../utils/componentMetadata';
 import {getHvPumpDirections} from '../utils/hvPumpHelpers';
 

@@ -1,8 +1,7 @@
 import {writeTextFile, readTextFile} from '@tauri-apps/plugin-fs';
 import {Grid} from '../types';
 import {COMPONENTS} from '../utils/constants';
-import {getDefaultControlState} from '../utils/componentStateHelpers';
-import {normalizeControlStateForComponent} from '../utils/componentMetadata';
+import {getDefaultControlState, normalizeControlStateForComponent} from '../utils/componentMetadata';
 import {VACUUM_STATES} from './simulation/vacuumPolicy';
 import type {VacuumState} from './simulation/vacuumPolicy';
 
