@@ -1,5 +1,6 @@
 import {useEffect, useRef, useState} from 'react';
 import {AppMode} from '../types';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 
 interface HeaderProps {
     onNew: () => void;
@@ -109,7 +110,7 @@ const Header = ({
                             </button>
                             <hr className="my-1"/>
                             <button
-                                onClick={() => window.close()}
+                                onClick={() => getCurrentWindow().close()}
                                 className="w-full text-left px-4 py-2 hover:bg-gray-100"
                             >
                                 Exit
