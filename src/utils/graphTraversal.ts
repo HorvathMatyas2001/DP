@@ -15,6 +15,8 @@ export const isTilePassable = (grid: Grid, row: number, col: number, mode: FlowM
     // HV pump is treated as a plain pipe — fully passable in both directions.
     // Inlet/outlet distinction is only used for visualization and the activation
     // prerequisite check; it does not split the vacuum system into separate zones.
+    // The restriction on HIGH_VACUUM not crossing to the outlet side is enforced
+    // in the vacuum application logic (simulationService), not here.
 
     if (!isValve(tile.component.id)) return true;
     if (isVentingValve(tile.component.id)) {
