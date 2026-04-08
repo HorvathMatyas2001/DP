@@ -2,6 +2,8 @@ import {useCallback} from 'react';
 import {Component} from '../types';
 import {useFileOperations} from './useFileOperations';
 import {useGrid} from './useGrid';
+import {recalculateSimulationState} from '../services/simulationService';
+
 
 type UseTileGridFileControllerParams = {
     fileOps: ReturnType<typeof useFileOperations>;
@@ -43,7 +45,7 @@ export const useTileGridFileController = ({
         try {
             const result = await loadFile(filePath);
 
-            setGrid(result.grid);
+            setGrid(recalculateSimulationState(result.grid));
             setGridSize({ rows: result.height, cols: result.width });
             setShowOpenFileDialog(false);
         } catch (error) {

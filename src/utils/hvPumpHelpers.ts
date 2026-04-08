@@ -32,7 +32,10 @@ export const getHvPumpDirections = (
 };
 
 /**
- * Returns the vacuum state of the neighbor in the given direction from the pump.
+ * Returns the vacuum state for one side of an HV pump.
+ *
+ * Reads from `state.vacuumSides` (populated by the simulation) when available.
+ * Falls back to neighbor-peeking for backward compatibility / edge cases.
  */
 export const getHvPumpSideVacuum = (
     grid: Tile[][],
@@ -40,6 +43,12 @@ export const getHvPumpSideVacuum = (
     col: number,
     direction: Direction,
 ): ComponentState['vacuum'] => {
+    // Prefer the simulation-populated vacuumSides
+    const tile = grid[row]?.[col];
+    const fromSides = tile?.state.vacuumSides?.[direction];
+    if (fromSides) return fromSides;
+
+    // Fallback: neighbor peek (only needed if vacuumSides hasn't been set yet)
     const {row: nRow, col: nCol} = getNeighborPosition(row, col, direction);
     const neighbor = grid[nRow]?.[nCol];
     if (!neighbor?.component) return VACUUM_STATES.Undefined;
@@ -64,7 +73,6 @@ export const getHvPumpSegments = (
     const dirs = getHvPumpDirections(tile, grid, row, col);
     if (!dirs) return [];
 
-    // Collect the two connected directions in DIRECTION_ORDER, same as getValveSegments
     const connectedDirs = DIRECTION_ORDER.filter(dir => {
         if (!tile.connections[dir]) return false;
         const {row: nRow, col: nCol} = getNeighborPosition(row, col, dir);
@@ -109,14 +117,12 @@ export const getIncomingHvPumpInletDirections = (
         const neighbor = grid[nRow]?.[nCol];
         if (!neighbor?.component || neighbor.component.id !== 'hv-pump') continue;
 
-        // Confirm the neighbor has a reciprocal connection back to us
         const opposite = getOppositeDirection(dir);
         if (!neighbor.connections[opposite]) continue;
 
         const neighborDirs = getHvPumpDirections(neighbor, grid, nRow, nCol);
         if (!neighborDirs) continue;
 
-        // Neighbor's inlet faces toward us → widen our stub on this direction
         if (neighborDirs.inlet === opposite) {
             overrides[dir] = inletPipeWidth;
         }

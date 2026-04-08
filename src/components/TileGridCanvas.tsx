@@ -21,6 +21,7 @@ import {createPositionKey} from '../utils/graphTraversal';
 import {getControlFlickerTiles, validateGrid} from '../services/simulationService';
 import {VACUUM_STATES} from '../services/simulation/vacuumPolicy';
 import {getDefaultControlState} from '../utils/componentMetadata';
+import {recalculateSimulationState} from '../services/simulationService';
 
 // ─── Dialog state ─────────────────────────────────────────────────────────────
 
@@ -94,18 +95,21 @@ const TileGridCanvas = () => {
 
     const resetGridVacuumToAir = useCallback(() => {
         gridHook.setGrid(prev =>
-            prev.map(row =>
-                row.map(tile => ({
-                    ...tile,
-                    connections: {...tile.connections},
-                    state: {
-                        ...tile.state,
-                        vacuum: VACUUM_STATES.AIR,
-                        control: tile.component?.activeElement
-                            ? getDefaultControlState(tile.component)
-                            : tile.state.control,
-                    }
-                }))
+            recalculateSimulationState(
+                prev.map(row =>
+                    row.map(tile => ({
+                        ...tile,
+                        connections: {...tile.connections},
+                        state: {
+                            ...tile.state,
+                            vacuum: VACUUM_STATES.AIR,
+                            vacuumSides: undefined,
+                            control: tile.component?.activeElement
+                                ? getDefaultControlState(tile.component)
+                                : tile.state.control,
+                        }
+                    }))
+                )
             )
         );
     }, [gridHook]);
