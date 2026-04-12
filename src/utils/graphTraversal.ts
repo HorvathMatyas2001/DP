@@ -1,9 +1,24 @@
 import {Grid, TilePosition} from '../types';
-import {isValve, isVentingValve} from './componentMetadata';
+import {isHvPump, isValve, isVentingValve} from './componentMetadata';
 import {Direction, DIRECTION_MAP} from './direction';
 
 export type {TilePosition} from '../types';
-export type FlowMode = 'pump' | 'vent';
+
+/**
+ * Flow modes for traversal:
+ *
+ * - 'pump':  Standard traversal. Closed valves block, closed venting valves
+ *            pass, HV pumps pass (they're transparent to air & forevacuum).
+ *
+ * - 'vent':  Venting valve mode. Closed venting valves block.
+ *            HV pumps pass.
+ *
+ * - 'hv_barrier': Like 'pump' but HV pumps block traversal. Used when we
+ *                 need to find the tiles on ONE side of an HV pump without
+ *                 crossing through it. This is the key to preventing
+ *                 HIGH_VACUUM from leaking to the outlet side.
+ */
+export type FlowMode = 'pump' | 'vent' | 'hv_barrier';
 
 export const createPositionKey = (row: number, col: number): string => `${row},${col}`;
 export const createTileKey = ({row, col}: TilePosition): string => createPositionKey(row, col);
@@ -12,15 +27,16 @@ export const isTilePassable = (grid: Grid, row: number, col: number, mode: FlowM
     const tile = grid[row]?.[col];
     if (!tile?.component) return false;
 
-    // HV pump is treated as a plain pipe — fully passable in both directions.
-    // Inlet/outlet distinction is only used for visualization and the activation
-    // prerequisite check; it does not split the vacuum system into separate zones.
-    // The restriction on HIGH_VACUUM not crossing to the outlet side is enforced
-    // in the vacuum application logic (simulationService), not here.
+    // In hv_barrier mode, HV pumps block traversal.
+    // This prevents vacuum from crossing through the pump.
+    if (mode === 'hv_barrier' && isHvPump(tile.component.id)) return false;
+
+    // HV pumps are transparent in 'pump' and 'vent' modes — air and
+    // forevacuum flow through them freely, just like a pipe.
 
     if (!isValve(tile.component.id)) return true;
     if (isVentingValve(tile.component.id)) {
-        return mode === 'pump' ? true : tile.state.control === 'open';
+        return mode === 'pump' || mode === 'hv_barrier' ? true : tile.state.control === 'open';
     }
     return tile.state.control === 'open';
 };
