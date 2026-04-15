@@ -51,6 +51,10 @@ const VALVE_MIXED_PRESSURE_MESSAGE =
     'Opening the valve causes unknown vacuum status (mixing vacuum states).';
 const VALVE_AIR_VACUUM_MESSAGE =
     'Opening valve with large pressure difference could have sever consequences';
+const CHAMBER_NEEDS_PUMP_MESSAGE =
+    'Chamber is under vacuum/forevacuum without a running pump — must be aired out or connected to a running pump';
+const FOREVAC_OFF_NEEDS_AIROUT_MESSAGE =
+    'Fore-vacuum pump is off while under vacuum/forevacuum — must be aired out';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -478,16 +482,22 @@ const isAirVacuumBridgeValve = (grid: Grid, row: number, col: number): boolean =
         return false;
     }
 
-    const connected = getConnectedTiles(grid, row, col, new Set(), 'pump');
-    if (connected.length === 0 || hasActivePump(grid, connected) || hasOpenVentingValve(grid, connected)) {
-        return false;
-    }
-
     const sideVacuumStates = collectBridgeValveSideStates(grid, row, col);
     if (!sideVacuumStates) return false;
 
-    return sideVacuumStates.has(VACUUM_STATES.AIR) &&
-        (sideVacuumStates.has(VACUUM_STATES.FORE_VACUUM) || sideVacuumStates.has(VACUUM_STATES.HIGH_VACUUM));
+    if (!sideVacuumStates.has(VACUUM_STATES.AIR)) return false;
+
+    // AIR + HIGH_VACUUM is ALWAYS dangerous — no pump can handle this
+    if (sideVacuumStates.has(VACUUM_STATES.HIGH_VACUUM)) return true;
+
+    // AIR + FOREVACUUM is only OK if there's a running fore-vac pump
+    if (sideVacuumStates.has(VACUUM_STATES.FORE_VACUUM)) {
+        const connected = getConnectedTiles(grid, row, col, new Set(), 'pump');
+        if (hasActivePump(grid, connected)) return false; // running pump handles it
+        return true; // no running pump — dangerous
+    }
+
+    return false;
 };
 
 
@@ -508,6 +518,13 @@ const isLatchedAirVacuumBridgeValve = (grid: Grid, row: number, col: number): bo
     }
 
     const connected = getConnectedTiles(grid, row, col, new Set(), 'pump');
+
+    // Latch breaks if a pump is now running or a venting valve is open —
+    // these resolve the undefined state
+    if (hasActivePump(grid, connected) || hasOpenVentingValve(grid, connected)) {
+        return false;
+    }
+
     return connected.some(({row: r, col: c}) => asVacuumState(grid[r][c].state.vacuum) === VACUUM_STATES.Undefined);
 };
 
@@ -530,6 +547,20 @@ const applyMixedPressureBridgeVacuum = (grid: Grid, valves: TilePosition[]): voi
     valves.forEach(({row, col}) => {
         const affectedTiles = getConnectedTiles(grid, row, col, new Set(), 'pump');
         applyUnsafeVacuum(grid, affectedTiles);
+
+        // Also set vacuumSides to Undefined on dual-port tiles (HV pumps, valves)
+        // since applyUnsafeVacuum only writes tile.state.vacuum
+        for (const {row: r, col: c} of affectedTiles) {
+            const t = grid[r][c];
+            if (!t.component) continue;
+            if (isHvPump(t.component.id) || (isValve(t.component.id) && !isVentingValve(t.component.id))) {
+                if (t.state.vacuumSides) {
+                    for (const dir of Object.keys(t.state.vacuumSides)) {
+                        t.state.vacuumSides[dir as keyof typeof t.state.vacuumSides] = VACUUM_STATES.Undefined;
+                    }
+                }
+            }
+        }
     });
 };
 
@@ -811,6 +842,43 @@ export const validateGrid = (grid: Grid): SimulationError[] => {
                     severity: 'warning',
                 });
             }
+        }),
+    );
+
+    // Chamber check: if under vacuum/forevacuum/undefined, needs a running pump in its system
+    grid.forEach((row, rowIndex) =>
+        row.forEach((tile, colIndex) => {
+            if (tile.component?.id !== 'chamber') return;
+            const v = asVacuumState(tile.state.vacuum);
+            if (v === VACUUM_STATES.AIR) return; // air is fine, no pump needed
+
+            // Check if there's a running pump in the connected system
+            const connected = getConnectedTiles(grid, rowIndex, colIndex, new Set(), 'pump');
+            if (hasActivePump(grid, connected)) return; // has a running pump, OK
+
+            errors.push({
+                row: rowIndex,
+                col: colIndex,
+                message: CHAMBER_NEEDS_PUMP_MESSAGE,
+                severity: 'warning',
+            });
+        }),
+    );
+
+    // Fore-vacuum pump check: if OFF but under vacuum/forevacuum, needs to be aired out
+    grid.forEach((row, rowIndex) =>
+        row.forEach((tile, colIndex) => {
+            if (tile.component?.id !== 'fore-vacuum') return;
+            if (tile.state.control === 'on') return; // pump is running, fine
+            const v = asVacuumState(tile.state.vacuum);
+            if (v === VACUUM_STATES.AIR) return; // already at air, fine
+
+            errors.push({
+                row: rowIndex,
+                col: colIndex,
+                message: FOREVAC_OFF_NEEDS_AIROUT_MESSAGE,
+                severity: 'warning',
+            });
         }),
     );
 
