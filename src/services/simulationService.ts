@@ -46,7 +46,7 @@ export interface SimulationResult {
 
 const PUMP_DAMAGE_MESSAGE = 'Pump may be damaged while running with opened venting valve';
 const HV_PUMP_FOREVACUUM_REQUIRED_MESSAGE =
-    'High vacuum pump requires forevacuum on the inlet side before activation';
+    'High vacuum pump requires a running forevacuum pump on the inlet side before activation';
 const VALVE_MIXED_PRESSURE_MESSAGE =
     'Opening the valve causes unknown vacuum status (mixing vacuum states).';
 const VALVE_AIR_VACUUM_MESSAGE =
@@ -177,31 +177,23 @@ const hvPumpInletHasForevacuum = (
     const hvLayer = layers.get(VACUUM_STATES.HIGH_VACUUM);
     if (!hvLayer) return false;
 
-    const inletPortId = createPortNodeId(row, col, 'A');
-    if (!hvLayer.nodes.has(inletPortId)) return false;
+    // Port B = outlet side — that's where the fore-vac pump must be connected
+    const outletPortId = createPortNodeId(row, col, 'B');
+    if (!hvLayer.nodes.has(outletPortId)) return false;
 
-    const reachable = getReachablePortNodes(hvLayer, inletPortId, new Set());
+    const reachable = getReachablePortNodes(hvLayer, outletPortId, new Set());
 
-    // Check all reachable tiles (excluding the pump itself) for forevacuum
+    // Check all reachable tiles on the outlet side for a RUNNING fore-vac pump
     for (const nodeId of reachable) {
-        const {row: r, col: c, side} = parsePortNodeId(nodeId);
+        const {row: r, col: c} = parsePortNodeId(nodeId);
         if (r === row && c === col) continue; // skip pump itself
 
         const t = grid[r]?.[c];
         if (!t?.component) continue;
 
-        // For single-port tiles, check tile.state.vacuum
-        if (side === null) {
-            const v = asVacuumState(t.state.vacuum);
-            if (v === VACUUM_STATES.FORE_VACUUM || v === VACUUM_STATES.HIGH_VACUUM) return true;
-        }
-        // For dual-port tiles, check their vacuumSides for the relevant direction
-        if (side !== null) {
-            const node = hvLayer.nodes.get(nodeId);
-            if (node?.direction) {
-                const v = t.state.vacuumSides?.[node.direction];
-                if (v === VACUUM_STATES.FORE_VACUUM || v === VACUUM_STATES.HIGH_VACUUM) return true;
-            }
+        // Must be a running non-HV pump (i.e. a fore-vac pump that is ON)
+        if (isPump(t.component.id) && !isHvPump(t.component.id) && t.state.control === 'on') {
+            return true;
         }
     }
     return false;
@@ -222,6 +214,7 @@ const applyVacuumToSystem = (
     grid: Grid,
     systemPortNodes: PortNodeId[],
     layers: VacuumLayers,
+    oldGrid: Grid,
 ): void => {
     const allTiles = portNodesToTilePositions(systemPortNodes);
     const airLayer = layers.get(VACUUM_STATES.AIR)!;
@@ -272,9 +265,27 @@ const applyVacuumToSystem = (
         applyVacuumToPortNodes(grid, hvLayer, reachable, VACUUM_STATES.HIGH_VACUUM);
     }
 
-    // If no pumps at all, persist vacuum
+    // If no pumps at all, check if there's an HV pump that lost its forevacuum supply
     if (!bestNonHvPump && activeHvPumps.length === 0) {
-        applyPersistentVacuum(grid, allTiles, layers);
+        const unsafeHvPump = allTiles.find(({row, col}) => {
+            const t = grid[row][col];
+            return isHvPump(t.component?.id) && t.state.control === 'on';
+        });
+
+        if (unsafeHvPump) {
+            // Read from OLD grid — vacuumSides on newGrid was already reset
+            const oldHvTile = oldGrid[unsafeHvPump.row][unsafeHvPump.col];
+            const hvDirs = getHvPumpDirections(oldHvTile, oldGrid, unsafeHvPump.row, unsafeHvPump.col);
+            const wasProducing = hvDirs && oldHvTile.state.vacuumSides?.[hvDirs.inlet] === VACUUM_STATES.HIGH_VACUUM;
+
+            if (wasProducing) {
+                applyVacuumToPortNodes(grid, airLayer, systemPortNodes, VACUUM_STATES.Undefined);
+            } else {
+                applyPersistentVacuum(grid, allTiles, layers);
+            }
+        } else {
+            applyPersistentVacuum(grid, allTiles, layers);
+        }
     }
 };
 
@@ -566,7 +577,7 @@ export const recalculateSimulationState = (grid: Grid): Grid => {
     const airSystems = findLayerSystems(airLayer);
 
     for (const system of airSystems) {
-        applyVacuumToSystem(newGrid, system, layers);
+        applyVacuumToSystem(newGrid, system, layers, grid);
     }
 
     // ── Pass 2: Re-check active HV pumps ──────────────────────────────────
@@ -691,6 +702,22 @@ export const getControlFlickerTiles = (
             grid, lastControlChange.row, lastControlChange.col, new Set(), 'pump',
         );
         return hasOpenVentingValve(grid, connected) ? [lastControlChange] : [];
+    }
+    // Non-HV pump turned OFF — flicker if a running HV pump in the system now lacks forevacuum
+    if (isPump(tile.component.id) && !isHvPump(tile.component.id) && tile.state.control === 'off') {
+        const connected = getConnectedTiles(
+            grid, lastControlChange.row, lastControlChange.col, new Set(), 'pump',
+        );
+        const layers = buildLayerGraphs(grid);
+        const hasAffectedHvPump = connected.some(({row, col}) => {
+            const t = grid[row][col];
+            return (
+                isHvPump(t.component?.id) &&
+                t.state.control === 'on' &&
+                !hvPumpInletHasForevacuum(grid, row, col, layers)
+            );
+        });
+        return hasAffectedHvPump ? [lastControlChange] : [];
     }
 
     // Venting valve opened while an active pump is in the system

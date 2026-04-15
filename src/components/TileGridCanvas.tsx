@@ -18,10 +18,9 @@ import {COMPONENTS, DIMENSION_LIMITS} from '../utils/constants';
 import {getPanelWidth, PANEL_TITLE, PANEL_ICON, RAIL_WIDTH} from '../utils/panelConfig';
 import {createValidationErrorMap, hasGridBlockers, getTileStatus} from '../utils/validationHelpers';
 import {createPositionKey} from '../utils/graphTraversal';
-import {getControlFlickerTiles, validateGrid} from '../services/simulationService';
+import {getControlFlickerTiles, validateGrid, recalculateSimulationState} from '../services/simulationService';
 import {VACUUM_STATES} from '../services/simulation/vacuumPolicy';
 import {getDefaultControlState} from '../utils/componentMetadata';
-import {recalculateSimulationState} from '../services/simulationService';
 import {getConnectedNeighborDirections} from '../utils/connectionHelpers';
 import {isHvPump, isValve, isVentingValve} from '../utils/componentMetadata';
 
