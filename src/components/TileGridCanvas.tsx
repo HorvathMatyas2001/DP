@@ -22,6 +22,8 @@ import {getControlFlickerTiles, validateGrid} from '../services/simulationServic
 import {VACUUM_STATES} from '../services/simulation/vacuumPolicy';
 import {getDefaultControlState} from '../utils/componentMetadata';
 import {recalculateSimulationState} from '../services/simulationService';
+import {getConnectedNeighborDirections} from '../utils/connectionHelpers';
+import {isHvPump, isValve, isVentingValve} from '../utils/componentMetadata';
 
 // ─── Dialog state ─────────────────────────────────────────────────────────────
 
@@ -216,6 +218,43 @@ const TileGridCanvas = () => {
     // ── Panel rendering ───────────────────────────────────────────────────────
 
     const selectedTileData = selectedTile ? gridHook.grid[selectedTile.row]?.[selectedTile.col] : null;
+
+    // ── Debug helpers exposed in browser console ─────────────────────────────
+    useEffect(() => {
+        const toDebugSnapshot = (tile: typeof gridHook.grid[number][number], row: number, col: number) => {
+            const componentId = tile.component?.id ?? null;
+            const isDualPort = componentId
+                ? (isHvPump(componentId) || (isValve(componentId) && !isVentingValve(componentId)))
+                : false;
+
+            return {
+                row,
+                col,
+                componentId,
+                control: tile.state.control,
+                vacuum: isDualPort ? null : tile.state.vacuum,
+                vacuumSides: tile.state.vacuumSides ? {...tile.state.vacuumSides} : undefined,
+                connections: {...tile.connections},
+                connectedNeighborDirections: getConnectedNeighborDirections(gridHook.grid, row, col),
+            };
+        };
+
+        window.dpDebug = {
+            getTile: (row: number, col: number) => {
+                const tile = gridHook.grid[row]?.[col];
+                if (!tile) return null;
+                return toDebugSnapshot(tile, row, col);
+            },
+            dumpGrid: () =>
+                gridHook.grid.map((row, rowIndex) =>
+                    row.map((tile, colIndex) => toDebugSnapshot(tile, rowIndex, colIndex)),
+                ),
+        };
+
+        return () => {
+            delete window.dpDebug;
+        };
+    }, [gridHook.grid]);
 
     const renderPanel = useCallback((panelId: PanelId) => {
         if (panelId === 'componentPalette') {

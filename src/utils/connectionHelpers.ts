@@ -1,4 +1,5 @@
 import {Tile, Grid, GridSize} from '../types';
+import {Direction, DIRECTION_ORDER, getNeighborPosition, getOppositeDirection} from './direction';
 
 export const getConnectionCount = (tile: Tile): number => {
     let count = 0;
@@ -7,6 +8,25 @@ export const getConnectionCount = (tile: Tile): number => {
     if (tile.connections.LEFT) count++;
     if (tile.connections.RIGHT) count++;
     return count;
+};
+
+/**
+ * Returns directions that have a valid two-way connection to an existing neighbor component.
+ */
+export const getConnectedNeighborDirections = (
+    grid: Grid,
+    row: number,
+    col: number,
+): Direction[] => {
+    const tile = grid[row]?.[col];
+    if (!tile?.component) return [];
+
+    return DIRECTION_ORDER.filter((direction) => {
+        if (!tile.connections[direction]) return false;
+        const {row: nRow, col: nCol} = getNeighborPosition(row, col, direction);
+        const neighbor = grid[nRow]?.[nCol];
+        return Boolean(neighbor?.component && neighbor.connections[getOppositeDirection(direction)]);
+    });
 };
 
 export const disconnectTile = (row: number, col: number, grid: Grid, gridSize: GridSize): void => {
@@ -67,4 +87,37 @@ export const connectTiles = (
     }
 
     return null;
+};
+
+/**
+ * Ensures adjacent component connections are symmetric.
+ * If either side says a connection exists, both sides are set to true.
+ * If one side has no component, both sides are cleared.
+ */
+export const normalizeBidirectionalConnections = (grid: Grid): void => {
+    for (let row = 0; row < grid.length; row++) {
+        for (let col = 0; col < grid[row].length; col++) {
+            const tile = grid[row][col];
+            if (!tile.component) continue;
+
+            const dirs: Direction[] = ['RIGHT', 'DOWN'];
+            for (const dir of dirs) {
+                const {row: nRow, col: nCol} = getNeighborPosition(row, col, dir);
+                const neighbor = grid[nRow]?.[nCol];
+                if (!neighbor) continue;
+
+                const opposite = getOppositeDirection(dir);
+                const hasConnection = tile.connections[dir] || neighbor.connections[opposite];
+
+                if (!neighbor.component) {
+                    tile.connections[dir] = false;
+                    neighbor.connections[opposite] = false;
+                    continue;
+                }
+
+                tile.connections[dir] = hasConnection;
+                neighbor.connections[opposite] = hasConnection;
+            }
+        }
+    }
 };

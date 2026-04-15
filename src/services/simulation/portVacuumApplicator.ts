@@ -1,6 +1,7 @@
 import {Grid} from '../../types';
 import {VacuumState, VACUUM_STATES} from './vacuumPolicy';
 import {isHvPump, isValve, isVentingValve} from '../../utils/componentMetadata';
+import {getConnectedNeighborDirections} from '../../utils/connectionHelpers';
 import {PortNodeId, parsePortNodeId, LayerGraph} from './layeredGraph';
 
 /**
@@ -33,11 +34,9 @@ export const applyVacuumToPortNodes = (
             // vacuumSides for all connected directions
             if (isDualPortComponentId(tile.component.id)) {
                 if (!tile.state.vacuumSides) tile.state.vacuumSides = {};
-                const dirs: ('UP' | 'DOWN' | 'LEFT' | 'RIGHT')[] = ['UP', 'DOWN', 'LEFT', 'RIGHT'];
+                const dirs = getConnectedNeighborDirections(grid, node.tileRow, node.tileCol);
                 for (const dir of dirs) {
-                    if (tile.connections[dir]) {
-                        tile.state.vacuumSides[dir] = vacuumLevel;
-                    }
+                    tile.state.vacuumSides[dir] = vacuumLevel;
                 }
             }
         } else if (node.direction) {
@@ -65,7 +64,7 @@ export const findStrongestPortVacuum = (
     for (const nodeId of portNodeIds) {
         const {row, col, side} = parsePortNodeId(nodeId);
         if (side !== null) continue;
-        const v = grid[row][col].state.vacuum;
+        const v = grid[row][col].state.vacuum ?? VACUUM_STATES.AIR;
         if (PRIORITY[v] > PRIORITY[strongest]) {
             strongest = v;
         }
