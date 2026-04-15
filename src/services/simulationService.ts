@@ -1,10 +1,11 @@
 import {Grid, TilePosition} from '../types';
 import {cloneGrid} from '../utils/gridHelpers';
 import {
-    applySafePumpVacuum,
     applyUnsafeVacuum,
     applyVentingVacuum,
+    getPumpVacuumLevel,
     VACUUM_STATES,
+    VacuumState,
 } from './simulation/vacuumPolicy';
 import {isHvPump, isPump, isPumpingStand, isValve, isVentingValve} from '../utils/componentMetadata';
 import {
@@ -16,8 +17,18 @@ import {
     getConnectedTilesExcluding,
 } from '../utils/graphTraversal';
 import {getHvPumpDirections} from '../utils/hvPumpHelpers';
-import {getNeighborPosition} from '../utils/direction';
-import {populateVacuumSides} from './simulation/populateVacuumSides';
+import {
+    buildLayerGraphs,
+    findLayerSystems,
+    getReachablePortNodes,
+    portNodesToTilePositions,
+    portNodesToSinglePortTiles,
+    parsePortNodeId,
+    createPortNodeId,
+    VacuumLayers,
+    PortNodeId,
+} from './simulation/layeredGraph';
+import {applyVacuumToPortNodes} from './simulation/portVacuumApplicator';
 
 
 export interface SimulationError {
@@ -96,196 +107,252 @@ const findStrongestVacuum = (
 
 /**
  * When no active pump is running in a system, the vacuum level persists
- * at the strongest level present. All vacuum states (including HIGH_VACUUM)
- * persist — just like FORE_VACUUM does.
+ * at the strongest level present among single-port tiles.
  *
- * However, HIGH_VACUUM must never cross from one side of an HV pump to the
- * other. If the system contains an HV pump, we resolve each side of the pump
- * independently using 'hv_barrier' mode which stops traversal at HV pumps.
+ * Uses the HIGH_VACUUM layer to resolve zones independently when HV pumps
+ * are present. Applies vacuum at the port level using applyVacuumToPortNodes.
  */
 const applyPersistentVacuum = (
     grid: Grid,
     tiles: TilePosition[],
-    ignoredKeys: Set<string> = new Set(),
+    layers: VacuumLayers,
 ): void => {
-    // Find all HV pumps in this system (on or off — both act as barriers
-    // for HIGH_VACUUM persistence).
-    const hvPumpsInSystem = tiles.filter(({row, col}) =>
+    const hvLayer = layers.get(VACUUM_STATES.HIGH_VACUUM);
+    const airLayer = layers.get(VACUUM_STATES.AIR)!;
+
+    const singlePortTiles = tiles.filter(({row, col}) => {
+        const t = grid[row][col];
+        if (!t.component) return false;
+        return !isHvPump(t.component.id) && !(isValve(t.component.id) && !isVentingValve(t.component.id));
+    });
+
+    const hasHvPumpInSystem = tiles.some(({row, col}) =>
         isHvPump(grid[row][col].component?.id),
     );
 
-    // Fast path: no HV pumps in the system — simple persistence as before.
-    if (hvPumpsInSystem.length === 0) {
-        const strongest = findStrongestVacuum(grid, tiles, ignoredKeys);
+    // Fast path: no HV pumps — find strongest and apply to all port nodes
+    if (!hasHvPumpInSystem || !hvLayer) {
+        const strongest = findStrongestVacuum(grid, singlePortTiles) as VacuumState;
+        const allPortNodes: PortNodeId[] = [];
+        const visited = new Set<PortNodeId>();
         for (const {row, col} of tiles) {
-            grid[row][col].state.vacuum = strongest as typeof VACUUM_STATES[keyof typeof VACUUM_STATES];
+            const portIds = getDualPortIds(grid, row, col);
+            for (const pid of portIds) {
+                if (!visited.has(pid) && airLayer.nodes.has(pid)) {
+                    allPortNodes.push(pid);
+                    visited.add(pid);
+                }
+            }
+        }
+        applyVacuumToPortNodes(grid, airLayer, allPortNodes, strongest);
+        // Set HV pump tile.state.vacuum
+        for (const {row, col} of tiles) {
+            if (isHvPump(grid[row][col].component?.id)) {
+                grid[row][col].state.vacuum = strongest;
+            }
         }
         return;
     }
 
-    // Slow path: HV pumps present — resolve each side independently.
-    // Use 'hv_barrier' mode so traversal stops at HV pump boundaries,
-    // preventing HIGH_VACUUM from leaking across.
-    const hvPumpKeys = new Set(
-        hvPumpsInSystem.map(({row, col}) => createPositionKey(row, col)),
-    );
+    // HV pumps present: resolve each zone in the HV layer independently
+    const tileKeySet = new Set(tiles.map(({row, col}) => createPositionKey(row, col)));
+    const visited = new Set<PortNodeId>();
 
-    const assigned = new Set<string>();
+    for (const {row, col} of tiles) {
+        const tile = grid[row][col];
+        if (!tile.component) continue;
 
-    for (const {row: pRow, col: pCol} of hvPumpsInSystem) {
-        const pumpKey = createPositionKey(pRow, pCol);
-        const tile = grid[pRow][pCol];
-        const dirs = getHvPumpDirections(tile, grid, pRow, pCol);
+        const portIds = getDualPortIds(grid, row, col);
 
-        if (!dirs) continue;
+        for (const portId of portIds) {
+            if (visited.has(portId)) continue;
+            if (!hvLayer.nodes.has(portId)) continue;
 
-        // Use 'hv_barrier' mode: traversal stops at HV pumps, so each side
-        // is truly independent. No vacuum leaks through.
-        const {row: inletRow, col: inletCol} = getNeighborPosition(pRow, pCol, dirs.inlet);
-        const inletTiles = getConnectedTilesExcluding(
-            grid, inletRow, inletCol, pumpKey, new Set(), 'hv_barrier',
-        );
+            const reachable = getReachablePortNodes(hvLayer, portId, visited);
 
-        const {row: outletRow, col: outletCol} = getNeighborPosition(pRow, pCol, dirs.outlet);
-        const outletTiles = getConnectedTilesExcluding(
-            grid, outletRow, outletCol, pumpKey, new Set(), 'hv_barrier',
-        );
+            // Find strongest vacuum from single-port tiles in this zone
+            const zoneSinglePortTiles = portNodesToSinglePortTiles(reachable)
+                .filter(({row: r, col: c}) => tileKeySet.has(createPositionKey(r, c)));
 
-        const systemTileKeys = new Set(
-            tiles.map(({row, col}) => createPositionKey(row, col)),
-        );
+            if (zoneSinglePortTiles.length === 0) continue;
 
-        const inletSystemTiles = inletTiles.filter(({row, col}) => {
-            const k = createPositionKey(row, col);
-            return systemTileKeys.has(k) && !assigned.has(k) && !hvPumpKeys.has(k);
-        });
-        const outletSystemTiles = outletTiles.filter(({row, col}) => {
-            const k = createPositionKey(row, col);
-            return systemTileKeys.has(k) && !assigned.has(k) && !hvPumpKeys.has(k);
-        });
+            const strongest = findStrongestVacuum(grid, zoneSinglePortTiles) as VacuumState;
 
-        // Resolve strongest vacuum for each side independently.
-        const pumpVacuum = grid[pRow][pCol].state.vacuum;
-        const inletStrongest = findStrongestVacuum(grid, inletSystemTiles, ignoredKeys);
-        const effectiveInlet = VACUUM_PERSISTENCE_PRIORITY[pumpVacuum] > VACUUM_PERSISTENCE_PRIORITY[inletStrongest]
-            ? pumpVacuum : inletStrongest;
-
-        for (const {row, col} of inletSystemTiles) {
-            grid[row][col].state.vacuum = effectiveInlet as typeof VACUUM_STATES[keyof typeof VACUUM_STATES];
-            assigned.add(createPositionKey(row, col));
+            // Apply to ALL port nodes in this zone (including dual-port vacuumSides)
+            applyVacuumToPortNodes(grid, hvLayer, reachable, strongest);
         }
-
-        const outletStrongest = findStrongestVacuum(grid, outletSystemTiles, ignoredKeys);
-        for (const {row, col} of outletSystemTiles) {
-            grid[row][col].state.vacuum = outletStrongest as typeof VACUUM_STATES[keyof typeof VACUUM_STATES];
-            assigned.add(createPositionKey(row, col));
-        }
-
-        // Assign vacuum to the HV pump tile itself (belongs to inlet zone)
-        grid[pRow][pCol].state.vacuum = effectiveInlet as typeof VACUUM_STATES[keyof typeof VACUUM_STATES];
-        assigned.add(pumpKey);
     }
 
-    // Assign remaining unassigned tiles (tiles not reachable from any HV pump side)
-    const unassigned = tiles.filter(({row, col}) => !assigned.has(createPositionKey(row, col)));
+    // Set HV pump tile.state.vacuum to inlet-zone value
+    for (const {row, col} of tiles) {
+        const t = grid[row][col];
+        if (!isHvPump(t.component?.id)) continue;
+        // Read inlet vacuumSide if available
+        const dirs = getHvPumpDirections(t, grid, row, col);
+        if (dirs && t.state.vacuumSides?.[dirs.inlet]) {
+            t.state.vacuum = t.state.vacuumSides[dirs.inlet]!;
+        }
+    }
+
+    // Handle remaining unassigned single-port tiles
+    const assignedKeys = new Set<string>();
+    for (const nodeId of visited) {
+        const {row, col, side} = parsePortNodeId(nodeId);
+        if (side === null) assignedKeys.add(createPositionKey(row, col));
+    }
+    const unassigned = singlePortTiles.filter(({row, col}) => !assignedKeys.has(createPositionKey(row, col)));
     if (unassigned.length > 0) {
-        const strongest = findStrongestVacuum(grid, unassigned, ignoredKeys);
+        const strongest = findStrongestVacuum(grid, unassigned) as VacuumState;
         for (const {row, col} of unassigned) {
-            grid[row][col].state.vacuum = strongest as typeof VACUUM_STATES[keyof typeof VACUUM_STATES];
+            grid[row][col].state.vacuum = strongest;
         }
     }
 };
 
-// ─── HV pump inlet check (for warning only) ──────────────────────────────────
+/** Helper: get port IDs for a tile (dual-port or single-port) */
+const getDualPortIds = (grid: Grid, row: number, col: number): PortNodeId[] => {
+    const tile = grid[row][col];
+    if (!tile.component) return [];
+    if (isHvPump(tile.component.id) || (isValve(tile.component.id) && !isVentingValve(tile.component.id))) {
+        return [createPortNodeId(row, col, 'A'), createPortNodeId(row, col, 'B')];
+    }
+    return [createPortNodeId(row, col)];
+};
+
+// ─── HV pump inlet check ─────────────────────────────────────────────────────
 
 /**
  * Returns true if the inlet side of the HV pump has sufficient vacuum
- * (FORE_VACUUM or HIGH_VACUUM). Used for the informational warning only —
- * does not block activation.
+ * (FORE_VACUUM or HIGH_VACUUM).
  *
- * Uses 'hv_barrier' mode so we only check tiles truly on the inlet side,
- * not tiles that are on the outlet side of another HV pump.
+ * Uses the HIGH_VACUUM layer — traversal from the inlet port naturally
+ * stays on the inlet side because the pump's internal edge is disconnected.
  */
-const hvPumpInletHasForevacuum = (grid: Grid, row: number, col: number): boolean => {
+const hvPumpInletHasForevacuum = (
+    grid: Grid,
+    row: number,
+    col: number,
+    layers: VacuumLayers,
+): boolean => {
     const tile = grid[row][col];
     const dirs = getHvPumpDirections(tile, grid, row, col);
     if (!dirs) return false;
-    const pumpKey = createPositionKey(row, col);
-    const {row: inletRow, col: inletCol} = getNeighborPosition(row, col, dirs.inlet);
-    const inletTiles = getConnectedTilesExcluding(grid, inletRow, inletCol, pumpKey, new Set(), 'hv_barrier');
 
-    if (inletTiles.length > 0) {
-        return inletTiles.some(({row: r, col: c}) => {
-            const vacuum = grid[r][c].state.vacuum;
-            return vacuum === VACUUM_STATES.FORE_VACUUM || vacuum === VACUUM_STATES.HIGH_VACUUM;
-        });
+    const hvLayer = layers.get(VACUUM_STATES.HIGH_VACUUM);
+    if (!hvLayer) return false;
+
+    const inletPortId = createPortNodeId(row, col, 'A');
+    if (!hvLayer.nodes.has(inletPortId)) return false;
+
+    const reachable = getReachablePortNodes(hvLayer, inletPortId, new Set());
+
+    // Check all reachable tiles (excluding the pump itself) for forevacuum
+    for (const nodeId of reachable) {
+        const {row: r, col: c, side} = parsePortNodeId(nodeId);
+        if (r === row && c === col) continue; // skip pump itself
+
+        const t = grid[r]?.[c];
+        if (!t?.component) continue;
+
+        // For single-port tiles, check tile.state.vacuum
+        if (side === null) {
+            const v = t.state.vacuum;
+            if (v === VACUUM_STATES.FORE_VACUUM || v === VACUUM_STATES.HIGH_VACUUM) return true;
+        }
+        // For dual-port tiles, check their vacuumSides for the relevant direction
+        if (side !== null) {
+            const node = hvLayer.nodes.get(nodeId);
+            if (node?.direction) {
+                const v = t.state.vacuumSides?.[node.direction];
+                if (v === VACUUM_STATES.FORE_VACUUM || v === VACUUM_STATES.HIGH_VACUUM) return true;
+            }
+        }
     }
 
-    // Inlet neighbor is not passable (e.g. closed valve). Fall back to the
-    // pump tile's own vacuum which reflects the system-level vacuum.
+    // Fallback: check pump tile's own vacuum
     const pumpVacuum = tile.state.vacuum;
     return pumpVacuum === VACUUM_STATES.FORE_VACUUM || pumpVacuum === VACUUM_STATES.HIGH_VACUUM;
 };
 
 // ─── Core system vacuum application ──────────────────────────────────────────
 
+/**
+ * Applies vacuum to a connected system using port-level granularity.
+ *
+ * Single-port tiles: vacuum written to tile.state.vacuum
+ * Dual-port tiles: vacuum written to the specific direction in vacuumSides
+ *
+ * This is the key improvement over the old approach — we never write a single
+ * ambiguous vacuum value to a dual-port tile. Each port gets its own vacuum.
+ */
 const applyVacuumToSystem = (
     grid: Grid,
-    tiles: TilePosition[],
+    systemPortNodes: PortNodeId[],
+    layers: VacuumLayers,
 ): void => {
-    if (hasOpenVentingValve(grid, tiles)) {
-        if (hasActivePump(grid, tiles)) {
-            applyUnsafeVacuum(grid, tiles);
+    const allTiles = portNodesToTilePositions(systemPortNodes);
+    const airLayer = layers.get(VACUUM_STATES.AIR)!;
+
+    if (hasOpenVentingValve(grid, allTiles)) {
+        if (hasActivePump(grid, allTiles)) {
+            // Unsafe: apply undefined to ALL port nodes
+            applyVacuumToPortNodes(grid, airLayer, systemPortNodes, VACUUM_STATES.Undefined);
         } else {
-            applyVentingVacuum(grid, tiles);
+            // Venting: apply AIR to ALL port nodes
+            applyVacuumToPortNodes(grid, airLayer, systemPortNodes, VACUUM_STATES.AIR);
         }
         return;
     }
 
-    const firstActivePump = tiles.find(({row, col}) => {
+    // Find the best non-HV pump — it sets the base vacuum for the system
+    const bestNonHvPump = allTiles.find(({row, col}) => {
         const t = grid[row][col];
-        if (!isPump(t.component?.id) || t.state.control !== 'on') return false;
-        return !(isHvPump(t.component?.id) && !hvPumpInletHasForevacuum(grid, row, col));
+        return isPump(t.component?.id) && !isHvPump(t.component?.id) && t.state.control === 'on';
     });
 
-    if (firstActivePump) {
-        const pumpComponentId = grid[firstActivePump.row][firstActivePump.col].component?.id;
+    if (bestNonHvPump) {
+        const pumpComponentId = grid[bestNonHvPump.row][bestNonHvPump.col].component?.id;
+        const vacuumLevel = getPumpVacuumLevel(pumpComponentId);
 
-        // If the winning pump is an HV pump, only apply HIGH_VACUUM to
-        // the inlet side + the pump itself. The outlet side keeps whatever
-        // vacuum level it already has (FORE_VACUUM, AIR, etc.).
-        //
-        // KEY FIX: Use 'hv_barrier' mode so traversal from the inlet neighbor
-        // stops at HV pump boundaries and cannot reach the outlet side.
-        if (isHvPump(pumpComponentId)) {
-            const hvRow = firstActivePump.row;
-            const hvCol = firstActivePump.col;
-            const pumpKey = createPositionKey(hvRow, hvCol);
-            const dirs = getHvPumpDirections(grid[hvRow][hvCol], grid, hvRow, hvCol);
+        // Apply to ALL port nodes in the system (both sides of everything)
+        applyVacuumToPortNodes(grid, airLayer, systemPortNodes, vacuumLevel);
 
-            if (dirs) {
-                const {row: inletRow, col: inletCol} = getNeighborPosition(hvRow, hvCol, dirs.inlet);
-                const inletTiles = getConnectedTilesExcluding(
-                    grid, inletRow, inletCol, pumpKey, new Set(), 'hv_barrier',
-                );
-                // Apply HIGH_VACUUM only to inlet-side tiles + the pump itself
-                applySafePumpVacuum(
-                    grid,
-                    [...inletTiles, {row: hvRow, col: hvCol}],
-                    pumpComponentId,
-                );
-            } else {
-                applySafePumpVacuum(grid, [{row: firstActivePump.row, col: firstActivePump.col}], pumpComponentId);
+        // Also set HV pump tile.state.vacuum for hvPumpInletHasForevacuum
+        for (const {row, col} of allTiles) {
+            if (isHvPump(grid[row][col].component?.id)) {
+                grid[row][col].state.vacuum = vacuumLevel;
             }
-            return;
         }
-
-        // Non-HV pump: apply vacuum to the entire system as before
-        applySafePumpVacuum(grid, tiles, pumpComponentId);
-        return;
     }
 
-    applyPersistentVacuum(grid, tiles);
+    // Active HV pumps override the inlet side with HIGH_VACUUM
+    const activeHvPumps = allTiles.filter(({row, col}) => {
+        const t = grid[row][col];
+        return isHvPump(t.component?.id) && t.state.control === 'on'
+            && hvPumpInletHasForevacuum(grid, row, col, layers);
+    });
+
+    for (const {row: hvRow, col: hvCol} of activeHvPumps) {
+        const hvLayer = layers.get(VACUUM_STATES.HIGH_VACUUM);
+        if (!hvLayer) continue;
+
+        const inletPortId = createPortNodeId(hvRow, hvCol, 'A');
+        if (!hvLayer.nodes.has(inletPortId)) continue;
+
+        const reachable = getReachablePortNodes(hvLayer, inletPortId, new Set());
+
+        // Apply HIGH_VACUUM to all port nodes on the inlet side
+        // This writes to single-port tiles' vacuum AND dual-port tiles' vacuumSides
+        applyVacuumToPortNodes(grid, hvLayer, reachable, VACUUM_STATES.HIGH_VACUUM);
+
+        // Set HV pump tile.state.vacuum to inlet value
+        grid[hvRow][hvCol].state.vacuum = VACUUM_STATES.HIGH_VACUUM;
+    }
+
+    // If no pumps at all, persist vacuum
+    if (!bestNonHvPump && activeHvPumps.length === 0) {
+        applyPersistentVacuum(grid, allTiles, layers);
+    }
 };
 
 const resetEmptyTileVacuum = (grid: Grid): void => {
@@ -297,6 +364,8 @@ const resetEmptyTileVacuum = (grid: Grid): void => {
 };
 
 // ─── Bridge-valve hazard detection ────────────────────────────────────────────
+// NOTE: These still use the old graphTraversal functions for now.
+// They can be migrated to layered graphs in a future pass.
 
 const isBridgeValveHazard = (grid: Grid, row: number, col: number): boolean => {
     const tile = grid[row]?.[col];
@@ -337,10 +406,6 @@ const isBridgeValveHazard = (grid: Grid, row: number, col: number): boolean => {
 
 /**
  * Determines the effective vacuum state for one side of a valve.
- *
- * Uses 'hv_barrier' mode so traversal stops at HV pump boundaries.
- * This means we only see the vacuum on the near side of any HV pump,
- * not the far side. No more complex zone-splitting logic needed.
  */
 const getEffectiveSideVacuum = (
     grid: Grid,
@@ -413,7 +478,6 @@ const isMixedPressureBridgeValve = (grid: Grid, row: number, col: number): boole
     const sideVacuumStates = collectBridgeValveSideStates(grid, row, col);
     if (!sideVacuumStates) return false;
 
-    // Any two different vacuum states with no active pump = mixed pressure.
     return sideVacuumStates.size >= 2;
 };
 
@@ -429,7 +493,21 @@ const getMixedPressureBridgeValvePositions = (grid: Grid): TilePosition[] => {
     return valves;
 };
 
-const isLatchedMixedPressureValve = (grid: Grid, row: number, col: number): boolean => {
+const isUnknownPressureBridgeValve = (grid: Grid, row: number, col: number): boolean => {
+    const tile = grid[row]?.[col];
+    if (
+        !tile?.component ||
+        !isValve(tile.component.id) ||
+        isVentingValve(tile.component.id) ||
+        tile.state.control !== 'open'
+    ) {
+        return false;
+    }
+    const connected = getConnectedTiles(grid, row, col, new Set(), 'pump');
+    return connected.some(({row: r, col: c}) => grid[r][c].state.vacuum === VACUUM_STATES.Undefined);
+};
+
+const isAirVacuumBridgeValve = (grid: Grid, row: number, col: number): boolean => {
     const tile = grid[row]?.[col];
     if (
         !tile?.component ||
@@ -441,27 +519,37 @@ const isLatchedMixedPressureValve = (grid: Grid, row: number, col: number): bool
     }
 
     const connected = getConnectedTiles(grid, row, col, new Set(), 'pump');
-    if (connected.length === 0 || hasActivePump(grid, connected) || hasOpenVentingValve(grid, connected)) return false;
-    return connected.some(({row: r, col: c}) => grid[r][c].state.vacuum === VACUUM_STATES.Undefined);
-};
+    if (connected.length === 0 || hasActivePump(grid, connected) || hasOpenVentingValve(grid, connected)) {
+        return false;
+    }
 
-const isUnknownPressureBridgeValve = (grid: Grid, row: number, col: number): boolean =>
-    isMixedPressureBridgeValve(grid, row, col) || isLatchedMixedPressureValve(grid, row, col);
-
-const isAirVacuumBridgeValve = (grid: Grid, row: number, col: number): boolean => {
     const sideVacuumStates = collectBridgeValveSideStates(grid, row, col);
     if (!sideVacuumStates) return false;
-    if (sideVacuumStates.size < 2) return false;
-    return (
-        sideVacuumStates.has(VACUUM_STATES.AIR) &&
-        sideVacuumStates.has(VACUUM_STATES.HIGH_VACUUM)
-    );
+
+    return sideVacuumStates.has(VACUUM_STATES.AIR) &&
+        (sideVacuumStates.has(VACUUM_STATES.FORE_VACUUM) || sideVacuumStates.has(VACUUM_STATES.HIGH_VACUUM));
 };
 
-/**
- * An air-vacuum bridge valve stays latched (keeps Undefined + error) as long
- * as the valve is open and the system still has Undefined vacuum.
- */
+// const isLatchedMixedPressureValve = (grid: Grid, row: number, col: number): boolean => {
+//     const tile = grid[row]?.[col];
+//     if (
+//         !tile?.component ||
+//         !isValve(tile.component.id) ||
+//         isVentingValve(tile.component.id) ||
+//         tile.state.control !== 'open'
+//     ) {
+//         return false;
+//     }
+//
+//     const key = createPositionKey(row, col);
+//     if (!recalculateSimulationState._lastMixedPressureBridgeValveKeys?.has(key)) {
+//         return false;
+//     }
+//
+//     const connected = getConnectedTiles(grid, row, col, new Set(), 'pump');
+//     return connected.some(({row: r, col: c}) => grid[r][c].state.vacuum === VACUUM_STATES.Undefined);
+// };
+
 const isLatchedAirVacuumBridgeValve = (grid: Grid, row: number, col: number): boolean => {
     const tile = grid[row]?.[col];
     if (
@@ -508,9 +596,23 @@ const applyMixedPressureBridgeVacuum = (grid: Grid, valves: TilePosition[]): voi
 
 /**
  * Recalculates all vacuum states across the grid.
+ *
+ * ARCHITECTURE: Uses the layered graph model. Instead of two passes with
+ * different FlowModes (pump + hv_barrier), we build per-vacuum-layer
+ * connectivity graphs once, and the HIGH_VACUUM layer naturally has
+ * disconnected internal edges at HV pumps — so traversal from the inlet
+ * side never reaches the outlet side. No special-casing needed.
  */
 export const recalculateSimulationState = (grid: Grid): Grid => {
     const newGrid = cloneGrid(grid);
+
+    // Reset all vacuumSides — they will be freshly populated by
+    // applyVacuumToPortNodes during vacuum application.
+    newGrid.forEach(row =>
+        row.forEach(tile => {
+            tile.state.vacuumSides = undefined;
+        }),
+    );
 
     // Both detections run on the OLD grid (before recalculation).
     const mixedPressureValves = getMixedPressureBridgeValvePositions(grid);
@@ -520,38 +622,49 @@ export const recalculateSimulationState = (grid: Grid): Grid => {
         airVacuumValves.map(({row, col}) => createPositionKey(row, col)),
     );
 
-    // Pass 1: apply vacuum from all non-HV pumps (and HV pumps whose inlet
-    // already has sufficient vacuum).
-    // Systems use 'pump' mode — HV pumps are passable, so air and forevacuum
-    // flow through them. Only HIGH_VACUUM application uses 'hv_barrier'.
-    const systems = findConnectedSystems(newGrid, 'pump');
+    // ── Build the layered graphs ──────────────────────────────────────────
+    // This replaces the old two-pass approach. Each vacuum level gets its
+    // own connectivity graph. HV pumps are disconnected in the HIGH_VACUUM
+    // layer, closed valves are disconnected in all layers.
+    const layers = buildLayerGraphs(newGrid);
 
-    for (const tiles of systems.values()) {
-        applyVacuumToSystem(newGrid, tiles);
+    // ── Pass 1: Apply vacuum using the AIR layer for system discovery ─────
+    // The AIR layer has HV pumps connected (air flows through), closed valves
+    // disconnected — equivalent to the old 'pump' FlowMode.
+    const airLayer = layers.get(VACUUM_STATES.AIR)!;
+    const airSystems = findLayerSystems(airLayer);
+
+    for (const system of airSystems) {
+        applyVacuumToSystem(newGrid, system, layers);
     }
 
-    // Pass 2: re-check every active HV pump now that fore-vacuum has propagated.
-    // Only apply HIGH_VACUUM to the inlet-side tiles + the pump itself.
-    // Uses 'hv_barrier' mode to prevent vacuum from crossing to the outlet side.
+    // ── Pass 2: Re-check active HV pumps ──────────────────────────────────
+    // Now that forevacuum has propagated, apply HIGH_VACUUM from each active
+    // HV pump's inlet side. The layered graph handles the barrier naturally.
+    //
+    // We rebuild the layers after pass 1 so the graph reflects the updated
+    // vacuum states. This is important because hvPumpInletHasForevacuum
+    // reads tile vacuum states.
+    const layersAfterPass1 = buildLayerGraphs(newGrid);
+
     newGrid.forEach((row, rowIndex) =>
         row.forEach((tile, colIndex) => {
             if (!isHvPump(tile.component?.id) || tile.state.control !== 'on') return;
-            if (!hvPumpInletHasForevacuum(newGrid, rowIndex, colIndex)) return;
+            if (!hvPumpInletHasForevacuum(newGrid, rowIndex, colIndex, layersAfterPass1)) return;
 
-            const pumpKey = createPositionKey(rowIndex, colIndex);
-            const dirs = getHvPumpDirections(tile, newGrid, rowIndex, colIndex);
-            if (!dirs) return;
+            const hvLayer = layersAfterPass1.get(VACUUM_STATES.HIGH_VACUUM);
+            if (!hvLayer) return;
 
-            const {row: inletRow, col: inletCol} = getNeighborPosition(rowIndex, colIndex, dirs.inlet);
-            const inletTiles = getConnectedTilesExcluding(
-                newGrid, inletRow, inletCol, pumpKey, new Set(), 'hv_barrier',
-            );
+            // Port A = inlet. Get everything reachable from inlet in HV layer.
+            const inletPortId = createPortNodeId(rowIndex, colIndex, 'A');
+            if (!hvLayer.nodes.has(inletPortId)) return;
 
-            applySafePumpVacuum(
-                newGrid,
-                [...inletTiles, {row: rowIndex, col: colIndex}],
-                tile.component!.id,
-            );
+            const reachable = getReachablePortNodes(hvLayer, inletPortId, new Set());
+
+            // Apply HIGH_VACUUM to ALL port nodes on the inlet side
+            // (single-port tiles get vacuum, dual-port tiles get vacuumSides)
+            applyVacuumToPortNodes(newGrid, hvLayer, reachable, VACUUM_STATES.HIGH_VACUUM);
+            newGrid[rowIndex][colIndex].state.vacuum = VACUUM_STATES.HIGH_VACUUM;
         }),
     );
 
@@ -560,13 +673,38 @@ export const recalculateSimulationState = (grid: Grid): Grid => {
 
     resetEmptyTileVacuum(newGrid);
 
-    // Populate per-side vacuum on valves and HV pumps for visualization.
-    populateVacuumSides(newGrid);
+    // Ensure dual-port tiles have vacuumSides set. For directions that
+    // weren't reached by any system, default to AIR.
+    // Ensure dual-port tiles have vacuumSides set. For directions that
+    // weren't reached by any system, default to AIR.
+    newGrid.forEach(row =>
+        row.forEach(tile => {
+            if (!tile.component) return;
+            const id = tile.component.id;
+            const isDualPort = isHvPump(id) || (isValve(id) && !isVentingValve(id));
+            if (!isDualPort) {
+                tile.state.vacuumSides = undefined;
+                return;
+            }
+            // Initialize vacuumSides if not yet set
+            if (!tile.state.vacuumSides) {
+                tile.state.vacuumSides = {};
+            }
+            // Fill in missing directions with AIR
+            const dirs: ('UP' | 'DOWN' | 'LEFT' | 'RIGHT')[] = ['UP', 'DOWN', 'LEFT', 'RIGHT'];
+            for (const dir of dirs) {
+                if (tile.connections[dir] && tile.state.vacuumSides[dir] === undefined) {
+                    tile.state.vacuumSides[dir] = VACUUM_STATES.AIR;
+                }
+            }
+        }),
+    );
 
     return newGrid;
 };
 
 recalculateSimulationState._lastAirVacuumBridgeValveKeys = new Set<string>();
+recalculateSimulationState._lastMixedPressureBridgeValveKeys = new Set<string>();
 
 
 // ─── Public control actions ────────────────────────────────────────────────────
@@ -648,7 +786,9 @@ export const getControlFlickerTiles = (
             grid, lastControlChange.row, lastControlChange.col, new Set(), 'pump',
         );
         const ventingHazard = hasOpenVentingValve(grid, connected);
-        const prereqMissing = !hvPumpInletHasForevacuum(grid, lastControlChange.row, lastControlChange.col);
+        // Build layers just for this check
+        const layers = buildLayerGraphs(grid);
+        const prereqMissing = !hvPumpInletHasForevacuum(grid, lastControlChange.row, lastControlChange.col, layers);
         return (ventingHazard || prereqMissing) ? [lastControlChange] : [];
     }
 
@@ -688,20 +828,22 @@ export const validateGrid = (grid: Grid): SimulationError[] => {
     airVacuumKeys.forEach(key => {
         const [row, col] = key.split(',').map(Number);
         const tile = grid[row]?.[col];
-        if (!tile?.component) return;
-        errors.push({
-            row,
-            col,
-            message: VALVE_AIR_VACUUM_MESSAGE,
-            severity: 'error',
-        });
+        if (tile?.component && isValve(tile.component.id) && !isVentingValve(tile.component.id)) {
+            errors.push({
+                row,
+                col,
+                message: VALVE_AIR_VACUUM_MESSAGE,
+                severity: 'error',
+            });
+        }
     });
 
-    // HV pump missing forevacuum warning
+    // HV pump forevacuum check
+    const layers = buildLayerGraphs(grid);
     grid.forEach((row, rowIndex) =>
         row.forEach((tile, colIndex) => {
             if (!isHvPump(tile.component?.id) || tile.state.control !== 'on') return;
-            if (!hvPumpInletHasForevacuum(grid, rowIndex, colIndex)) {
+            if (!hvPumpInletHasForevacuum(grid, rowIndex, colIndex, layers)) {
                 errors.push({
                     row: rowIndex,
                     col: colIndex,
