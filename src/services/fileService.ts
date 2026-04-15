@@ -15,7 +15,7 @@ export interface BoardData {
             RIGHT: boolean;
         };
         state: {
-            vacuum: VacuumState;
+            vacuum: VacuumState | null;
             control: 'on' | 'off' | 'open' | 'closed';
             hvPumpInletDirection?: 'UP' | 'DOWN' | 'LEFT' | 'RIGHT' | null;
         };
@@ -79,7 +79,7 @@ export const loadGridFromFile = async (filePath: string): Promise<{
                     RIGHT: tileData.connections.RIGHT || false
                 },
                 state: {
-                    vacuum: tileData.state?.vacuum || VACUUM_STATES.AIR,
+                    vacuum: tileData.state?.vacuum ?? VACUUM_STATES.AIR,
                     control: component
                         ? normalizeControlStateForComponent(component.id, tileData.state?.control)
                         : getDefaultControlState(component),

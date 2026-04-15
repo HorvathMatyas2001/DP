@@ -6,6 +6,7 @@ import {
     disconnectTile as disconnectTileHelper,
     connectTiles as connectTilesHelper,
     getConnectionCount,
+    getConnectedNeighborDirections,
 } from '../utils/connectionHelpers';
 import {getDirectionBetween} from '../utils/direction';
 import {
@@ -147,6 +148,11 @@ export const useGrid = (initialRows: number = 8, initialCols: number = 8) => {
                 setGrid(result.updatedGrid);
                 setLastControlChange({row, col});
                 return true;
+            }
+
+            const validConnections = getConnectedNeighborDirections(grid, row, col);
+            if (validConnections.length !== 2) {
+                return false;
             }
 
             const newGrid = cloneGrid(grid);

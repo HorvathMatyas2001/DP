@@ -20,7 +20,7 @@ export interface Component {
 export type VacuumSides = Partial<Record<'UP' | 'DOWN' | 'LEFT' | 'RIGHT', VacuumState>>;
 
 export interface ComponentState {
-    vacuum: VacuumState;
+    vacuum: VacuumState | null;
     control: 'on' | 'off' | 'open' | 'closed';
     hvPumpInletDirection?: 'UP' | 'DOWN' | 'LEFT' | 'RIGHT' | null;
     /** Per-side vacuum for valves and HV pumps. Populated by the simulation. */
