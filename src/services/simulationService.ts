@@ -466,13 +466,15 @@ const isLatchedMixedPressureBridgeValve = (grid: Grid, row: number, col: number)
 
     const connected = getConnectedTiles(grid, row, col, new Set(), 'pump');
 
-    // Only an open venting valve resolves the mixed-pressure latch
-    if (hasOpenVentingValve(grid, connected)) {
+    // Unlike the air/vacuum latch, a running pump DOES resolve a mixed-pressure
+    // situation — it pumps down the air side until the mismatch is gone.
+    // An open venting valve also resolves it by venting everything to air.
+    if (hasActivePump(grid, connected) || hasOpenVentingValve(grid, connected)) {
         return false;
     }
 
     return true;
-};
+}
 
 const isMixedPressureBridgeValve = (grid: Grid, row: number, col: number): boolean => {
     const tile = grid[row]?.[col];
