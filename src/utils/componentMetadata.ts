@@ -10,14 +10,13 @@ export const PUMP_COMPONENT_IDS: ReadonlySet<string> = new Set(PUMP_COMPONENT_ID
 export const VALVE_COMPONENT_IDS: ReadonlySet<string> = new Set(VALVE_COMPONENT_ID_LIST);
 export const CONTROL_COMPONENT_IDS: ReadonlySet<string> = new Set([
     ...PUMP_COMPONENT_ID_LIST,
-    ...VALVE_COMPONENT_ID_LIST
+    ...VALVE_COMPONENT_ID_LIST,
 ]);
 
 type ComponentId = string | null | undefined;
 
-const hasId = (ids: ReadonlySet<string>, componentId: ComponentId): boolean => (
-    typeof componentId === 'string' && ids.has(componentId)
-);
+const hasId = (ids: ReadonlySet<string>, componentId: ComponentId): boolean =>
+    typeof componentId === 'string' && ids.has(componentId);
 
 export const isPump = (componentId: ComponentId): boolean => hasId(PUMP_COMPONENT_IDS, componentId);
 
@@ -30,6 +29,15 @@ export const isPumpingStand = (componentId: ComponentId): boolean => componentId
 export const isHvPump = (componentId: ComponentId): boolean => componentId === 'hv-pump';
 
 export const isControllable = (componentId: ComponentId): boolean => hasId(CONTROL_COMPONENT_IDS, componentId);
+
+/**
+ * True for components that need per-side vacuum tracking (vacuumSides):
+ * HV pumps (inlet/outlet differ) and regular valves (open/closed can bridge
+ * different pressures). Venting valves have at most one connection so they're
+ * single-port.
+ */
+export const isDualPortComponent = (componentId: ComponentId): boolean =>
+    isHvPump(componentId) || (isValve(componentId) && !isVentingValve(componentId));
 
 // ─── Control state helpers ────────────────────────────────────────────────────
 
@@ -49,7 +57,7 @@ export const getDefaultControlState = (component: Component | null): ComponentSt
  */
 export const normalizeControlStateForComponent = (
     componentId: ComponentId,
-    control: ComponentState['control'] | undefined
+    control: ComponentState['control'] | undefined,
 ): ComponentState['control'] => {
     if (isValve(componentId)) {
         return control === 'open' ? 'open' : 'closed';
@@ -59,16 +67,17 @@ export const normalizeControlStateForComponent = (
 
 // ─── Display helpers ──────────────────────────────────────────────────────────
 
-const VACUUM_STYLE: Record<string, { label: string; color: string; textColor: string }> = {
-    [VACUUM_STATES.AIR]: {label: 'Air', color: '#7faefd', textColor: '#111827'},
+const VACUUM_STYLE: Record<string, {label: string; color: string; textColor: string}> = {
+    [VACUUM_STATES.AIR]:         {label: 'Air',        color: '#7faefd', textColor: '#111827'},
     [VACUUM_STATES.FORE_VACUUM]: {label: 'Forevacuum', color: '#4a6180', textColor: '#ffffff'},
-    [VACUUM_STATES.HIGH_VACUUM]: {label: 'Vacuum', color: '#ffffff', textColor: '#111827'},
-    [VACUUM_STATES.Undefined]: {label: 'Undefined', color: '#f59e0b', textColor: '#111827'},
+    [VACUUM_STATES.HIGH_VACUUM]: {label: 'Vacuum',     color: '#ffffff', textColor: '#111827'},
+    [VACUUM_STATES.Undefined]:   {label: 'Undefined',  color: '#f59e0b', textColor: '#111827'},
 };
 
-export const getVacuumDisplay = (vacuumState: ComponentState['vacuum']) => (
-    vacuumState ? VACUUM_STYLE[vacuumState] : {label: '—', color: '#e5e7eb', textColor: '#111827'}
-);
+export const getVacuumDisplay = (vacuumState: ComponentState['vacuum']) =>
+    vacuumState
+        ? VACUUM_STYLE[vacuumState]
+        : {label: '—', color: '#e5e7eb', textColor: '#111827'};
 
 export const getTileLabel = (component: Component, useShortLabel = true): string =>
     useShortLabel ? component.shortLabel : component.name;
