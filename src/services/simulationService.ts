@@ -18,7 +18,7 @@ import {
 } from '../utils/graphTraversal';
 import {getHvPumpDirections} from '../utils/hvPumpHelpers';
 import {getConnectedNeighborDirections, normalizeBidirectionalConnections} from '../utils/connectionHelpers';
-import {getNeighborPosition, getOppositeDirection} from '../utils/direction';
+import {getDirectionBetween, getNeighborPosition, getOppositeDirection} from '../utils/direction';
 import {
     buildLayerGraphs,
     findLayerSystems,
@@ -181,26 +181,39 @@ const hvPumpInletHasForevacuum = (
     const hvLayer = layers.get(VACUUM_STATES.HIGH_VACUUM);
     if (!hvLayer) return false;
 
-    // Port B = outlet side — that's where the fore-vac pump must be connected
     const outletPortId = createPortNodeId(row, col, 'B');
     if (!hvLayer.nodes.has(outletPortId)) return false;
 
     const reachable = getReachablePortNodes(hvLayer, outletPortId, new Set());
 
-    // Check all reachable tiles on the outlet side for a RUNNING fore-vac pump
+    let hasRunningForevacPump = false;
+    let outletHasForevacuum = false;
+
     for (const nodeId of reachable) {
+        const node = hvLayer.nodes.get(nodeId);
+        if (!node) continue;
         const {row: r, col: c} = parsePortNodeId(nodeId);
-        if (r === row && c === col) continue; // skip pump itself
+        if (r === row && c === col) continue; // skip the HV pump itself
 
         const t = grid[r]?.[c];
         if (!t?.component) continue;
 
-        // Must be a running non-HV pump (i.e. a fore-vac pump that is ON)
+        // (1) Must have a running fore-vac pump reachable
         if (isPump(t.component.id) && !isHvPump(t.component.id) && t.state.control === 'on') {
-            return true;
+            hasRunningForevacPump = true;
+        }
+
+        // (2) The outlet port must actually be under forevacuum (not Undefined / AIR)
+        const portVacuum: VacuumState = node.direction
+            ? asVacuumState(t.state.vacuumSides?.[node.direction])
+            : asVacuumState(t.state.vacuum);
+
+        if (portVacuum === VACUUM_STATES.FORE_VACUUM || portVacuum === VACUUM_STATES.HIGH_VACUUM) {
+            outletHasForevacuum = true;
         }
     }
-    return false;
+
+    return hasRunningForevacPump && outletHasForevacuum;
 };
 
 // ─── Core system vacuum application ──────────────────────────────────────────
@@ -415,12 +428,50 @@ const collectBridgeValveSideStates = (
         const sideTiles = getConnectedTilesExcluding(
             grid, neighbor.row, neighbor.col, blockedKey, componentVisited, 'hv_barrier',
         );
-        if (sideTiles.length === 0) continue;
+
+        if (sideTiles.length === 0) {
+            // The neighbor was blocked by hv_barrier — it's an HV pump.
+            // Read its vacuumSides on the direction facing this valve to get
+            // the precise vacuum state on this side.
+            const neighborTile = grid[neighbor.row]?.[neighbor.col];
+            if (neighborTile?.component && isHvPump(neighborTile.component.id)) {
+                const dirTowardValve = getDirectionBetween(neighbor.row, neighbor.col, row, col);
+                const hvSideVacuum = neighborTile.state.vacuumSides?.[dirTowardValve];
+                sideVacuumStates.add(hvSideVacuum ?? asVacuumState(neighborTile.state.vacuum));
+                componentVisited.add(neighborKey);
+            }
+            continue;
+        }
 
         const sideState = getEffectiveSideVacuum(grid, sideTiles);
         sideVacuumStates.add(sideState);
     }
     return sideVacuumStates;
+};
+const isLatchedMixedPressureBridgeValve = (grid: Grid, row: number, col: number): boolean => {
+    const tile = grid[row]?.[col];
+    if (
+        !tile?.component ||
+        !isValve(tile.component.id) ||
+        isVentingValve(tile.component.id) ||
+        tile.state.control !== 'open'
+    ) {
+        return false;
+    }
+
+    const key = createPositionKey(row, col);
+    if (!recalculateSimulationState._lastMixedPressureBridgeValveKeys.has(key)) {
+        return false;
+    }
+
+    const connected = getConnectedTiles(grid, row, col, new Set(), 'pump');
+
+    // Only an open venting valve resolves the mixed-pressure latch
+    if (hasOpenVentingValve(grid, connected)) {
+        return false;
+    }
+
+    return true;
 };
 
 const isMixedPressureBridgeValve = (grid: Grid, row: number, col: number): boolean => {
@@ -449,7 +500,10 @@ const getMixedPressureBridgeValvePositions = (grid: Grid): TilePosition[] => {
     const valves: TilePosition[] = [];
     grid.forEach((row, rowIndex) =>
         row.forEach((_, colIndex) => {
-            if (isMixedPressureBridgeValve(grid, rowIndex, colIndex)) {
+            if (
+                isMixedPressureBridgeValve(grid, rowIndex, colIndex) ||
+                isLatchedMixedPressureBridgeValve(grid, rowIndex, colIndex)
+            ) {
                 valves.push({row: rowIndex, col: colIndex});
             }
         }),
@@ -485,19 +539,11 @@ const isAirVacuumBridgeValve = (grid: Grid, row: number, col: number): boolean =
     const sideVacuumStates = collectBridgeValveSideStates(grid, row, col);
     if (!sideVacuumStates) return false;
 
-    if (!sideVacuumStates.has(VACUUM_STATES.AIR)) return false;
-
-    // AIR + HIGH_VACUUM is ALWAYS dangerous — no pump can handle this
-    if (sideVacuumStates.has(VACUUM_STATES.HIGH_VACUUM)) return true;
-
-    // AIR + FOREVACUUM is only OK if there's a running fore-vac pump
-    if (sideVacuumStates.has(VACUUM_STATES.FORE_VACUUM)) {
-        const connected = getConnectedTiles(grid, row, col, new Set(), 'pump');
-        if (hasActivePump(grid, connected)) return false; // running pump handles it
-        return true; // no running pump — dangerous
-    }
-
-    return false;
+    // The "large pressure difference" hazard is AIR + HIGH_VACUUM only.
+    // AIR + FOREVACUUM is a milder mismatch handled by isMixedPressureBridgeValve,
+    // which produces the "mixing vacuum states" warning instead.
+    return sideVacuumStates.has(VACUUM_STATES.AIR) &&
+        sideVacuumStates.has(VACUUM_STATES.HIGH_VACUUM);
 };
 
 
@@ -519,13 +565,15 @@ const isLatchedAirVacuumBridgeValve = (grid: Grid, row: number, col: number): bo
 
     const connected = getConnectedTiles(grid, row, col, new Set(), 'pump');
 
-    // Latch breaks if a pump is now running or a venting valve is open —
-    // these resolve the undefined state
-    if (hasActivePump(grid, connected) || hasOpenVentingValve(grid, connected)) {
+    // Only an open venting valve resolves the hazard (vents the system to air).
+    // An active pump does NOT resolve an AIR + HIGH_VACUUM or AIR + FOREVACUUM
+    // hazard once the pressure difference has already been bridged —
+    // the latch must hold until the user physically resolves the situation.
+    if (hasOpenVentingValve(grid, connected)) {
         return false;
     }
 
-    return connected.some(({row: r, col: c}) => asVacuumState(grid[r][c].state.vacuum) === VACUUM_STATES.Undefined);
+    return true;
 };
 
 const getAirVacuumBridgeValvePositions = (grid: Grid): TilePosition[] => {
@@ -593,6 +641,10 @@ export const recalculateSimulationState = (grid: Grid): Grid => {
 
     recalculateSimulationState._lastAirVacuumBridgeValveKeys = new Set(
         airVacuumValves.map(({row, col}) => createPositionKey(row, col)),
+    );
+
+    recalculateSimulationState._lastMixedPressureBridgeValveKeys = new Set(
+        mixedPressureValves.map(({row, col}) => createPositionKey(row, col)),
     );
 
     // ── Build the layered graphs ──────────────────────────────────────────
