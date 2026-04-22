@@ -64,6 +64,8 @@ const CHAMBER_NEEDS_PUMP_MESSAGE =
     'Chamber is under vacuum/forevacuum without a running pump — must be aired out or connected to a running pump';
 const FOREVAC_OFF_NEEDS_AIROUT_MESSAGE =
     'Fore-vacuum pump is off while under vacuum/forevacuum — must be aired out';
+const CONFLICTING_PUMPS_MESSAGE =
+    'Two different types of vacuum-generating pumps are running against each other — result is undefined';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -88,6 +90,24 @@ export const hasActivePump = (
     });
 
 /**
+ * Returns true if the tiles contain two or more DIFFERENT types of active
+ * non-HV pumps (e.g. a pumping-stand AND a fore-vacuum pump both ON).
+ * Same-type pumps (fore-vacuum + fore-vacuum) are fine — they agree.
+ * HV pumps are excluded because they operate on a different vacuum level.
+ */
+const hasConflictingNonHvPumps = (grid: Grid, tiles: TilePosition[]): boolean => {
+    const activeNonHvPumpIds = new Set<string>();
+    for (const {row, col} of tiles) {
+        const t = grid[row][col];
+        const id = t.component?.id;
+        if (id && isPump(id) && !isHvPump(id) && t.state.control === 'on') {
+            activeNonHvPumpIds.add(id);
+        }
+    }
+    return activeNonHvPumpIds.size >= 2;
+};
+
+/**
  * The strongest vacuum present among the given tiles, using the shared
  * persistence priority (AIR < FORE_VACUUM < HIGH_VACUUM < Undefined).
  */
@@ -110,6 +130,50 @@ const getTilePortIds = (grid: Grid, row: number, col: number): PortNodeId[] => {
         return [createPortNodeId(row, col, 'A'), createPortNodeId(row, col, 'B')];
     }
     return [createPortNodeId(row, col)];
+};
+
+/**
+ * True if opening this valve would join two systems that have different
+ * types of active non-HV pumps on each side.
+ */
+const isConflictingPumpBridgeValve = (grid: Grid, row: number, col: number): boolean => {
+    if (!isOpenBridgeValve(grid, row, col)) return false;
+
+    const blockedKey = createPositionKey(row, col);
+    const neighbors = getConnectedNeighbors(grid, row, col);
+    if (neighbors.length < 2) return false;
+
+    const componentVisited = new Set<string>();
+    const pumpTypesPerSide: Set<string>[] = [];
+
+    for (const neighbor of neighbors) {
+        const neighborKey = createTileKey(neighbor);
+        if (componentVisited.has(neighborKey)) continue;
+
+        const sideTiles = getConnectedTilesExcluding(
+            grid, neighbor.row, neighbor.col, blockedKey, componentVisited, 'pump',
+        );
+        if (sideTiles.length === 0) continue;
+
+        const sideTypes = new Set<string>();
+        for (const {row: r, col: c} of sideTiles) {
+            const t = grid[r][c];
+            const id = t.component?.id;
+            if (id && isPump(id) && !isHvPump(id) && t.state.control === 'on') {
+                sideTypes.add(id);
+            }
+        }
+        if (sideTypes.size > 0) pumpTypesPerSide.push(sideTypes);
+    }
+
+    if (pumpTypesPerSide.length < 2) return false;
+
+    // Collect all pump types across all sides
+    const allTypes = new Set<string>();
+    for (const side of pumpTypesPerSide) {
+        for (const t of side) allTypes.add(t);
+    }
+    return allTypes.size >= 2;
 };
 
 // ─── Persistent vacuum ─────────────────────────────────────────────────────────
@@ -226,15 +290,39 @@ const applyVacuumToSystem = (
         return;
     }
 
-    // Best non-HV pump sets the base vacuum for the whole system.
-    const bestNonHvPump = allTiles.find(({row, col}) => {
+    // Non-HV pump(s) set the base vacuum — but only if they all agree on type.
+    // If two DIFFERENT non-HV pump types are both running, the result is Undefined.
+    const activeNonHvPumps = allTiles.filter(({row, col}) => {
         const t = grid[row][col];
         return isPump(t.component?.id) && !isHvPump(t.component?.id) && t.state.control === 'on';
     });
 
-    if (bestNonHvPump) {
-        const pumpId = grid[bestNonHvPump.row][bestNonHvPump.col].component?.id;
-        applyVacuumToPortNodes(grid, airLayer, systemPortNodes, getPumpVacuumLevel(pumpId));
+    if (activeNonHvPumps.length > 0) {
+        const pumpTypeIds = new Set(
+            activeNonHvPumps.map(({row, col}) => grid[row][col].component!.id),
+        );
+        if (pumpTypeIds.size >= 2) {
+            applyVacuumToPortNodes(grid, airLayer, systemPortNodes, VACUUM_STATES.Undefined);
+            return;
+        } else {
+            const pumpId = grid[activeNonHvPumps[0].row][activeNonHvPumps[0].col].component?.id;
+            const vacuumLevel = getPumpVacuumLevel(pumpId);
+
+            if (vacuumLevel === VACUUM_STATES.HIGH_VACUUM) {
+                // Pumping-stand produces high vacuum — must NOT cross HV pump boundaries.
+                // Use the HIGH_VACUUM layer which has HV pumps as barriers.
+                const hvLayer = layers.get(VACUUM_STATES.HIGH_VACUUM)!;
+                for (const {row, col} of activeNonHvPumps) {
+                    const portId = createPortNodeId(row, col);
+                    if (!hvLayer.nodes.has(portId)) continue;
+                    const reachable = getReachablePortNodes(hvLayer, portId, new Set());
+                    applyVacuumToPortNodes(grid, hvLayer, reachable, VACUUM_STATES.HIGH_VACUUM);
+                }
+            } else {
+                // Forevacuum pumps — apply across the whole AIR-layer system normally.
+                applyVacuumToPortNodes(grid, airLayer, systemPortNodes, vacuumLevel);
+            }
+        }
     }
 
     // Active HV pumps override the inlet side with HIGH_VACUUM.
@@ -259,7 +347,7 @@ const applyVacuumToSystem = (
     }
 
     // No pumps at all: check if an HV pump is stranded (ON but lost fore-vac supply).
-    if (!bestNonHvPump && activeHvPumps.length === 0) {
+    if (activeNonHvPumps.length === 0 && activeHvPumps.length === 0) {
         const strandedHvPump = allTiles.find(({row, col}) => {
             const t = grid[row][col];
             return isHvPump(t.component?.id) && t.state.control === 'on';
@@ -657,7 +745,10 @@ export const getControlFlickerTiles = (
 
     // Non-HV pump running with an open venting valve in the same system
     if (isPump(id) && !isHvPump(id) && tile.state.control === 'on') {
-        return hasOpenVentingValve(grid, connectedPump()) ? [lastControlChange] : [];
+        const connected = connectedPump();
+        if (hasOpenVentingValve(grid, connected)) return [lastControlChange];
+        if (hasConflictingNonHvPumps(grid, connected)) return [lastControlChange];
+        return [];
     }
 
     // Non-HV pump turned OFF — flicker if an HV pump in the system now lacks fore-vac
@@ -687,6 +778,7 @@ export const getControlFlickerTiles = (
         const isHazard =
             isBridgeValveHazard(grid, row, col) ||
             isUnknownPressureBridgeValve(grid, row, col) ||
+            isConflictingPumpBridgeValve(grid, row, col) ||
             recalculateSimulationState._lastAirVacuumBridgeValveKeys.has(key);
         return isHazard ? [lastControlChange] : [];
     }
@@ -715,6 +807,17 @@ export const validateGrid = (grid: Grid): SimulationError[] => {
             const tile = grid[row][col];
             if (isPump(tile.component?.id) && tile.state.control === 'on') {
                 errors.push({row, col, message: PUMP_DAMAGE_MESSAGE, severity: 'error'});
+            }
+        }
+    }
+    // Conflicting non-HV pump types running in the same system
+    for (const tiles of findConnectedSystems(grid, 'pump').values()) {
+        if (!hasConflictingNonHvPumps(grid, tiles)) continue;
+        for (const {row, col} of tiles) {
+            const tile = grid[row][col];
+            const id = tile.component?.id;
+            if (id && isPump(id) && !isHvPump(id) && tile.state.control === 'on') {
+                errors.push({row, col, message: CONFLICTING_PUMPS_MESSAGE, severity: 'warning'});
             }
         }
     }
