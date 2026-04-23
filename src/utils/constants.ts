@@ -65,7 +65,7 @@ export const COMPONENTS: Component[] = [
     },
     {
         id: 'fore-vacuum',
-        name: 'Fore vacuum pump',
+        name: 'Forevacuum pump',
         shortLabel: 'F.P',
         color: 'bg-blue-700',
         icon: '',

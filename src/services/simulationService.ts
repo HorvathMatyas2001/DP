@@ -61,11 +61,11 @@ const VALVE_MIXED_PRESSURE_MESSAGE =
 const VALVE_AIR_VACUUM_MESSAGE =
     'Opening valve with large pressure difference could have sever consequences';
 const CHAMBER_NEEDS_PUMP_MESSAGE =
-    'Chamber is under vacuum/forevacuum without a running pump — must be aired out or connected to a running pump';
+    'Chamber is under vacuum or forevacuum without an active pump — it must be vented or connected to a running pump';
 const FOREVAC_OFF_NEEDS_AIROUT_MESSAGE =
-    'Fore-vacuum pump is off while under vacuum/forevacuum — must be aired out';
+    'Fore-vacuum pump is off while the system is under vacuum — the system must be vented';
 const CONFLICTING_PUMPS_MESSAGE =
-    'Two different types of vacuum-generating pumps are running against each other — result is undefined';
+    'Two different vacuum-generating pumps are running against each other — this may cause equipment damage';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
