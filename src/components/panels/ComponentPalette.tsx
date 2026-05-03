@@ -43,7 +43,7 @@ const ComponentPalette: React.FC<ComponentPaletteProps> = ({
                 <button
                     onClick={() => onSelectComponent(selectedComponent === null ? undefined : null)}
                     disabled={disabled}
-                    className={`w-full p-2 rounded-md flex items-center gap-2 transition-all border-2 ${
+                    className={`w-full p-2 rounded-md flex items-center justify-center gap-2 transition-all border-2 ${
                         selectedComponent === null
                             ? 'border-blue-500 bg-blue-50'
                             : 'border-transparent bg-gray-100 hover:bg-gray-200'
@@ -64,8 +64,7 @@ const ComponentPalette: React.FC<ComponentPaletteProps> = ({
                                 : 'border-transparent hover:brightness-105'
                         } ${component.color}`}
                     >
-                        <span className="text-lg">{component.icon || '📦'}</span>
-                        <span className="font-medium text-white text-xs truncate">{component.name}</span>
+                        <span className="font-medium text-white text-xs truncate text-center w-full">{component.name}</span>
                     </button>
                 ))}
 
