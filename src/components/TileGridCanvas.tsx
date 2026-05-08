@@ -368,6 +368,7 @@ const TileGridCanvas = () => {
                 appMode={appMode}
                 onToggleMode={handleToggleMode}
                 hasBlockedAttempt={hasBlockedAttempt}
+                gridSize={gridHook.gridSize}
             />
 
             <div ref={mainContentRef} className="flex-1 flex min-h-0 overflow-hidden bg-gray-100">

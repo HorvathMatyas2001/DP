@@ -1,10 +1,10 @@
 import {useEffect, useRef, useState} from 'react';
-import {AppMode} from '../types';
-import { getCurrentWindow } from '@tauri-apps/api/window';
+import {AppMode, GridSize} from '../types';
+import {DIMENSION_LIMITS} from '../utils/constants';
 
 interface HeaderProps {
     onNew: () => void;
-    onOpen: () => void
+    onOpen: () => void;
     onSave: () => void;
     onSaveAs: () => void;
     onAddColumnLeft: () => void;
@@ -17,8 +17,8 @@ interface HeaderProps {
     onRemoveRowBottom: () => void;
     appMode: AppMode;
     onToggleMode: () => void;
-    /** True when a run was attempted but blocked due to errors/warnings */
     hasBlockedAttempt: boolean;
+    gridSize: GridSize;
 }
 
 const Header = ({
@@ -37,6 +37,7 @@ const Header = ({
                     appMode,
                     onToggleMode,
                     hasBlockedAttempt,
+                    gridSize,
                 }: HeaderProps) => {
     const [showFileMenu, setShowFileMenu] = useState(false);
     const [showEditMenu, setShowEditMenu] = useState(false);
@@ -58,12 +59,25 @@ const Header = ({
                 closeAll();
             }
         };
-
         document.addEventListener('mousedown', handleClickOutside);
         return () => document.removeEventListener('mousedown', handleClickOutside);
     }, []);
 
     const isSimulation = appMode === 'simulation';
+
+    // ── Limit flags ───────────────────────────────────────────────────────────
+    const atColMax = gridSize.cols >= DIMENSION_LIMITS.X_MAX;
+    const atColMin = gridSize.cols <= DIMENSION_LIMITS.X_MIN;
+    const atRowMax = gridSize.rows >= DIMENSION_LIMITS.Y_MAX;
+    const atRowMin = gridSize.rows <= DIMENSION_LIMITS.Y_MIN;
+
+    // Reusable class builder for menu buttons
+    const menuBtnClass = (disabled: boolean) =>
+        `w-full text-left px-4 py-2 ${
+            disabled
+                ? 'text-gray-300 cursor-not-allowed'
+                : 'hover:bg-gray-100'
+        }`;
 
     return (
         <div ref={headerRef} className="bg-gray-800 text-white shadow-lg">
@@ -76,45 +90,17 @@ const Header = ({
                             setShowFileMenu(!showFileMenu);
                             setShowEditMenu(false);
                         }}
-                        className={`px-4 py-2 rounded transition-colors ${isSimulation ?
-                            'text-gray-500 cursor-not-allowed' : 'hover:bg-gray-700'}`}
+                        className={`px-4 py-2 rounded transition-colors ${isSimulation ? 'text-gray-500 cursor-not-allowed' : 'hover:bg-gray-700'}`}
                         disabled={isSimulation}
                     >
                         File
                     </button>
                     {showFileMenu && !isSimulation && (
                         <div className="absolute left-0 mt-1 w-48 bg-white text-gray-800 rounded shadow-lg z-50">
-                            <button
-                                onClick={() => { onNew(); closeAll(); }}
-                                className="w-full text-left px-4 py-2 hover:bg-gray-100"
-                            >
-                                New
-                            </button>
-                            <button
-                                onClick={() => { onOpen(); closeAll(); }}
-                                className="w-full text-left px-4 py-2 hover:bg-gray-100"
-                            >
-                                Open
-                            </button>
-                            <button
-                                onClick={() => { onSave(); closeAll(); }}
-                                className="w-full text-left px-4 py-2 hover:bg-gray-100"
-                            >
-                                Save
-                            </button>
-                            <button
-                                onClick={() => { onSaveAs(); closeAll(); }}
-                                className="w-full text-left px-4 py-2 hover:bg-gray-100"
-                            >
-                                Save As
-                            </button>
-                            <hr className="my-1"/>
-                            <button
-                                onClick={() => getCurrentWindow().close()}
-                                className="w-full text-left px-4 py-2 hover:bg-gray-100"
-                            >
-                                Exit
-                            </button>
+                            <button onClick={() => { onNew(); closeAll(); }} className="w-full text-left px-4 py-2 hover:bg-gray-100">New</button>
+                            <button onClick={() => { onOpen(); closeAll(); }} className="w-full text-left px-4 py-2 hover:bg-gray-100">Open</button>
+                            <button onClick={() => { onSave(); closeAll(); }} className="w-full text-left px-4 py-2 hover:bg-gray-100">Save</button>
+                            <button onClick={() => { onSaveAs(); closeAll(); }} className="w-full text-left px-4 py-2 hover:bg-gray-100">Save As</button>
                         </div>
                     )}
                 </div>
@@ -127,8 +113,7 @@ const Header = ({
                             setShowEditMenu(!showEditMenu);
                             setShowFileMenu(false);
                         }}
-                        className={`px-4 py-2 rounded transition-colors ${isSimulation ?
-                            'text-gray-500 cursor-not-allowed' : 'hover:bg-gray-700'}`}
+                        className={`px-4 py-2 rounded transition-colors ${isSimulation ? 'text-gray-500 cursor-not-allowed' : 'hover:bg-gray-700'}`}
                         disabled={isSimulation}
                     >
                         Edit
@@ -146,16 +131,32 @@ const Header = ({
                                 </button>
                                 {showAddMenu && (
                                     <div className="absolute left-full top-0 w-48 bg-white text-gray-800 rounded shadow-lg z-50">
-                                        <button onClick={() => { onAddColumnLeft(); closeAll(); }} className="w-full text-left px-4 py-2 hover:bg-gray-100">
+                                        <button
+                                            onClick={() => { if (!atColMax) { onAddColumnLeft(); closeAll(); } }}
+                                            disabled={atColMax}
+                                            className={menuBtnClass(atColMax)}
+                                        >
                                             Column to Left
                                         </button>
-                                        <button onClick={() => { onAddColumnRight(); closeAll(); }} className="w-full text-left px-4 py-2 hover:bg-gray-100">
+                                        <button
+                                            onClick={() => { if (!atColMax) { onAddColumnRight(); closeAll(); } }}
+                                            disabled={atColMax}
+                                            className={menuBtnClass(atColMax)}
+                                        >
                                             Column to Right
                                         </button>
-                                        <button onClick={() => { onAddRowTop(); closeAll(); }} className="w-full text-left px-4 py-2 hover:bg-gray-100">
+                                        <button
+                                            onClick={() => { if (!atRowMax) { onAddRowTop(); closeAll(); } }}
+                                            disabled={atRowMax}
+                                            className={menuBtnClass(atRowMax)}
+                                        >
                                             Row to Top
                                         </button>
-                                        <button onClick={() => { onAddRowBottom(); closeAll(); }} className="w-full text-left px-4 py-2 hover:bg-gray-100">
+                                        <button
+                                            onClick={() => { if (!atRowMax) { onAddRowBottom(); closeAll(); } }}
+                                            disabled={atRowMax}
+                                            className={menuBtnClass(atRowMax)}
+                                        >
                                             Row to Bottom
                                         </button>
                                     </div>
@@ -176,16 +177,32 @@ const Header = ({
                                          onMouseEnter={() => setShowRemoveMenu(true)}
                                          onMouseLeave={() => setShowRemoveMenu(false)}
                                     >
-                                        <button onClick={() => { onRemoveColumnLeft(); closeAll(); }} className="w-full text-left px-4 py-2 hover:bg-gray-100">
+                                        <button
+                                            onClick={() => { if (!atColMin) { onRemoveColumnLeft(); closeAll(); } }}
+                                            disabled={atColMin}
+                                            className={menuBtnClass(atColMin)}
+                                        >
                                             Column from Left
                                         </button>
-                                        <button onClick={() => { onRemoveColumnRight(); closeAll(); }} className="w-full text-left px-4 py-2 hover:bg-gray-100">
+                                        <button
+                                            onClick={() => { if (!atColMin) { onRemoveColumnRight(); closeAll(); } }}
+                                            disabled={atColMin}
+                                            className={menuBtnClass(atColMin)}
+                                        >
                                             Column from Right
                                         </button>
-                                        <button onClick={() => { onRemoveRowTop(); closeAll(); }} className="w-full text-left px-4 py-2 hover:bg-gray-100">
+                                        <button
+                                            onClick={() => { if (!atRowMin) { onRemoveRowTop(); closeAll(); } }}
+                                            disabled={atRowMin}
+                                            className={menuBtnClass(atRowMin)}
+                                        >
                                             Row from Top
                                         </button>
-                                        <button onClick={() => { onRemoveRowBottom(); closeAll(); }} className="w-full text-left px-4 py-2 hover:bg-gray-100">
+                                        <button
+                                            onClick={() => { if (!atRowMin) { onRemoveRowBottom(); closeAll(); } }}
+                                            disabled={atRowMin}
+                                            className={menuBtnClass(atRowMin)}
+                                        >
                                             Row from Bottom
                                         </button>
                                     </div>
@@ -208,14 +225,12 @@ const Header = ({
                         {isSimulation ? 'SIMULATION' : 'EDITOR'}
                     </span>
 
-                    {/* "Fix errors" message — only shown after a blocked run attempt */}
                     {!isSimulation && hasBlockedAttempt && (
                         <span className="text-xs text-red-400 font-medium flex items-center gap-1">
                             <span>⚠</span> Fix errors to run
                         </span>
                     )}
 
-                    {/* Run / Stop button — always green when in editor, always clickable */}
                     <button
                         onClick={onToggleMode}
                         title={isSimulation ? 'Stop simulation (Esc)' : 'Run simulation'}
@@ -226,10 +241,8 @@ const Header = ({
                         }`}
                     >
                         {isSimulation ? (
-                            /* Stop square */
                             <span className="w-3 h-3 bg-white rounded-sm block" />
                         ) : (
-                            /* Play triangle */
                             <span
                                 className="block"
                                 style={{
