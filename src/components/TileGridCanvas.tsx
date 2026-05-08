@@ -49,7 +49,7 @@ const TileGridCanvas = () => {
     // Start with 0×0 — no grid until the user creates or opens a scheme
     const gridHook = useGrid(0, 0);
     const fileOps = useFileOperations();
-    const {panelLayout, panelIdsBySide, movePanelToSide, togglePanel, getActivePanelId} = usePanelLayout();
+    const {panelLayout, panelIdsBySide, movePanelToSide, togglePanel, focusPanel, getActivePanelId} = usePanelLayout();
 
     // Whether a scheme is currently loaded (grid has actual dimensions)
     const hasActiveScheme = gridHook.gridSize.rows > 0 && gridHook.gridSize.cols > 0;
@@ -91,6 +91,15 @@ const TileGridCanvas = () => {
         return getControlFlickerTiles(gridHook.grid, gridHook.lastControlChange)
             .some(({row, col}) => row === selectedTile.row && col === selectedTile.col);
     }, [gridHook.grid, gridHook.lastControlChange, selectedTile]);
+
+    // ── Auto-focus Info panel when a tile is inspected ────────────────────────
+
+    // When both panels are stacked on the same side (tab mode), automatically
+    // switch to the Info panel so the user doesn't have to click over manually.
+    useEffect(() => {
+        if (!selectedTile) return;
+        focusPanel('infoPanel');
+    }, [selectedTile]);
 
     // ── Mode toggle ───────────────────────────────────────────────────────────
 
@@ -443,7 +452,7 @@ const TileGridCanvas = () => {
                 >
                     <span>{PANEL_ICON[dragState.panelId]}</span>
                     <span>{PANEL_TITLE[dragState.panelId]}</span>
-                    <span className="text-[10px] text-blue-500 ml-1">→ {dropPreviewSide ?? '…'}</span>
+                    <span className="text-[10px] text-blue-500 ml-1">→ {dropPreviewSide ? dropPreviewSide : '…'}</span>
                 </div>
             )}
 

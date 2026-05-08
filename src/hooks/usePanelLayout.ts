@@ -49,6 +49,24 @@ export const usePanelLayout = () => {
         });
     }, []);
 
+    /**
+     * Brings a panel into view: un-minimizes it and makes it the active tab
+     * on its side. No-op if it is already the active visible panel.
+     */
+    const focusPanel = useCallback((panelId: PanelId) => {
+        setPanelLayout(current => {
+            const panel = current.panels[panelId];
+            const side = panel.side;
+            const alreadyActive = current.activeTabBySide[side] === panelId && !panel.minimized;
+            if (alreadyActive) return current;
+            return {
+                ...current,
+                panels: {...current.panels, [panelId]: {...panel, minimized: false}},
+                activeTabBySide: {...current.activeTabBySide, [side]: panelId},
+            };
+        });
+    }, []);
+
     const getActivePanelId = useCallback((side: PanelSide): PanelId | null => {
         const preferred = panelLayout.activeTabBySide[side] as PanelId | null;
         if (!preferred) return null;
@@ -62,6 +80,7 @@ export const usePanelLayout = () => {
         panelIdsBySide,
         movePanelToSide,
         togglePanel,
+        focusPanel,
         getActivePanelId,
     };
 };
