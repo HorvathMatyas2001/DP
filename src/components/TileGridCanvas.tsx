@@ -509,10 +509,10 @@ const TileGridCanvas = () => {
             <div ref={mainContentRef} className="flex-1 flex min-h-0 overflow-hidden bg-gray-100">
                 {renderSide('left')}
 
-                {/* Grid canvas or empty state */}
-                <div className={`flex-1 flex flex-col min-w-0 bg-white rounded-lg shadow-lg my-2 overflow-hidden transition-all ${dropPreviewSide ? 'ring-2 ring-blue-300 ring-offset-1' : ''} ${appMode === 'simulation' ? 'ring-2 ring-green-400/40' : ''}`}>
+                {/* ── Outer white card ── */}
+                <div className={`flex-1 min-w-0 min-h-0 mx-3 my-3 flex flex-col overflow-hidden rounded-xl bg-white shadow-xl transition-all ${dropPreviewSide ? 'ring-2 ring-blue-400 ring-offset-2' : ''} ${appMode === 'simulation' ? 'ring-2 ring-green-400/40' : ''}`}>
 
-                    {/* ── Tab bar (inside canvas, above the grid) ── */}
+                    {/* ── Tab bar ── */}
                     <SchemeTabs
                         tabs={schemes.tabs}
                         activeTabId={schemes.activeTabId}
@@ -527,51 +527,53 @@ const TileGridCanvas = () => {
                         appMode={appMode}
                     />
 
-                    {/* ── Grid area ── */}
-                    <div
-                        ref={containerRef}
-                        className={`flex-1 overflow-hidden flex items-center justify-center transition-colors ${
-                            hasActiveScheme
-                                ? (appMode === 'simulation' ? 'bg-gray-900/5' : 'bg-gray-200')
-                                : 'bg-gray-50 border-2 border-dashed border-gray-200 flex-col'
-                        }`}
-                    >
-                        {hasActiveScheme ? (
-                            <TileGrid
-                                grid={gridHook.grid}
-                                gridSize={gridHook.gridSize}
-                                layout={layout}
-                                errorLookup={errorLookup}
-                                lastControlChange={gridHook.lastControlChange}
-                                onMouseDown={handleMouseDown}
-                                onMouseMove={handleMouseMove}
-                                onMouseUp={handleMouseUp}
-                                onContextMenu={handleRightClick}
-                                onControlClick={handleControlClick}
-                                appMode={appMode}
-                                blockedTileKeys={blockedTileKeys}
-                            />
-                        ) : (
-                            <>
-                                <div className="text-gray-400 text-6xl mb-4">📐</div>
-                                <h2 className="text-xl font-semibold text-gray-500 mb-2">No scheme open</h2>
-                                <p className="text-sm text-gray-400 mb-6">Create a new scheme or open an existing one to get started.</p>
-                                <div className="flex gap-3">
-                                    <button
-                                        onClick={() => setActiveDialog('new')}
-                                        className="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors font-medium text-sm flex items-center gap-2"
-                                    >
-                                        ✨ New Scheme
-                                    </button>
-                                    <button
-                                        onClick={() => setActiveDialog('open')}
-                                        className="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors font-medium text-sm flex items-center gap-2"
-                                    >
-                                        📁 Open File
-                                    </button>
-                                </div>
-                            </>
-                        )}
+                    {/* ── Inner area — fills remaining space with padding so grid/dashed box float inside ── */}
+                    <div className="flex-1 min-h-0 p-3 flex flex-col">
+                        <div
+                            ref={containerRef}
+                            className={`flex-1 overflow-hidden flex items-center justify-center transition-colors rounded-lg ${
+                                hasActiveScheme
+                                    ? (appMode === 'simulation' ? 'bg-gray-900/5' : 'bg-gray-200')
+                                    : 'bg-gray-50 border-2 border-dashed border-gray-200 flex-col'
+                            }`}
+                        >
+                            {hasActiveScheme ? (
+                                <TileGrid
+                                    grid={gridHook.grid}
+                                    gridSize={gridHook.gridSize}
+                                    layout={layout}
+                                    errorLookup={errorLookup}
+                                    lastControlChange={gridHook.lastControlChange}
+                                    onMouseDown={handleMouseDown}
+                                    onMouseMove={handleMouseMove}
+                                    onMouseUp={handleMouseUp}
+                                    onContextMenu={handleRightClick}
+                                    onControlClick={handleControlClick}
+                                    appMode={appMode}
+                                    blockedTileKeys={blockedTileKeys}
+                                />
+                            ) : (
+                                <>
+                                    <div className="text-gray-400 text-6xl mb-4">📐</div>
+                                    <h2 className="text-xl font-semibold text-gray-500 mb-2">No scheme open</h2>
+                                    <p className="text-sm text-gray-400 mb-6">Create a new scheme or open an existing one to get started.</p>
+                                    <div className="flex gap-3">
+                                        <button
+                                            onClick={() => setActiveDialog('new')}
+                                            className="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors font-medium text-sm flex items-center gap-2"
+                                        >
+                                            ✨ New Scheme
+                                        </button>
+                                        <button
+                                            onClick={() => setActiveDialog('open')}
+                                            className="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors font-medium text-sm flex items-center gap-2"
+                                        >
+                                            📁 Open File
+                                        </button>
+                                    </div>
+                                </>
+                            )}
+                        </div>
                     </div>
                 </div>
 

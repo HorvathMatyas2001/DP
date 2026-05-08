@@ -26,11 +26,11 @@ const SchemeTabs = ({tabs = [], activeTabId, onSelectTab, onCloseTab, onNewSchem
     };
 
     return (
-        <div className="flex items-stretch bg-gray-50 border-b border-gray-200 flex-shrink-0 overflow-hidden">
+        <div className="flex items-stretch bg-white border-b border-gray-200 flex-shrink-0 overflow-hidden px-2 pt-1 gap-0">
             {/* Scrollable tab list */}
             <div
                 ref={scrollRef}
-                className="flex items-end flex-1 overflow-x-auto gap-0 px-2 pt-1"
+                className="flex items-end flex-1 overflow-x-auto gap-0"
                 style={{scrollbarWidth: 'none'}}
             >
                 {tabs.map(tab => {
