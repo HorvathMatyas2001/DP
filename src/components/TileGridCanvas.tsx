@@ -3,6 +3,7 @@ import Header from './Header';
 import NewFileDialog from './NewFileDialog';
 import SaveAsDialog from './SaveAsDialog';
 import OpenFileDialog from './OpenFileDialog';
+import ConfirmDialog from './ConfirmDialog';
 import SchemeTabs from './SchemeTabs';
 import ComponentPalette from './panels/ComponentPalette';
 import InfoPanel from './panels/InfoPanel';
@@ -37,6 +38,8 @@ const TileGridCanvas = () => {
     const [containerDim, setContainerDim] = useState({width: 0, height: 0});
     const [windowWidth, setWindowWidth] = useState(window.innerWidth);
     const [activeDialog, setActiveDialog] = useState<DialogType>(null);
+    // Tab id waiting for the "unsaved changes" confirm — null means no dialog showing
+    const [pendingCloseTabId, setPendingCloseTabId] = useState<string | null>(null);
     const [selectedComponent, setSelectedComponent] = useState<Component | null | undefined>(undefined);
     const [selectedTile, setSelectedTile] = useState<TilePosition | null>(null);
     const [appMode, setAppMode] = useState<AppMode>('editor');
@@ -51,12 +54,22 @@ const TileGridCanvas = () => {
 
     const schemes = useSchemes();
 
+    // Always-current mirror of schemes.tabs — lets handleCloseTab read live
+    // isDirty without being affected by stale useCallback closures.
+    const tabsRef = useRef(schemes.tabs);
+    useEffect(() => { tabsRef.current = schemes.tabs; }, [schemes.tabs]);
+
     // Single shared gridHook – its state is driven by the active tab
     const gridHook = useGrid(0, 0);
 
     // Guard: when we're loading a tab's grid INTO gridHook we should not
     // immediately echo it back into the tab (which would mark it dirty).
-    const isLoadingTabRef = useRef(false);
+    //
+    // We use a counter instead of a boolean so that BOTH the grid effect AND
+    // the gridSize effect are each suppressed once during a tab-load. Without
+    // this, the gridSize echo-back would fire before it gets a chance to be
+    // suppressed, marking the fresh tab dirty immediately.
+    const loadingEchoCountRef = useRef(0);
     const prevTabIdRef = useRef<string | null>(null);
 
     // When the active tab changes, sync the gridHook to that tab's data
@@ -68,8 +81,8 @@ const TileGridCanvas = () => {
             gridHook.resetGrid(0, 0);
             return;
         }
-        // Load the tab's grid into the hook (suppress echo-back)
-        isLoadingTabRef.current = true;
+        // Load the tab's grid into the hook (suppress both echo-backs)
+        loadingEchoCountRef.current = 2; // one for grid, one for gridSize
         gridHook.setGrid(schemes.activeTab.grid);
         gridHook.setGridSize(schemes.activeTab.gridSize);
         // Reset interaction state
@@ -84,8 +97,8 @@ const TileGridCanvas = () => {
     // Whenever gridHook.grid changes (user edits), push it back into the active tab
     useEffect(() => {
         if (!schemes.activeTabId) return;
-        if (isLoadingTabRef.current) {
-            isLoadingTabRef.current = false;
+        if (loadingEchoCountRef.current > 0) {
+            loadingEchoCountRef.current--;
             return;
         }
         schemes.setActiveGrid(gridHook.grid);
@@ -95,6 +108,10 @@ const TileGridCanvas = () => {
     // Whenever gridHook.gridSize changes (add/remove row/col), push it into the active tab
     useEffect(() => {
         if (!schemes.activeTabId) return;
+        if (loadingEchoCountRef.current > 0) {
+            loadingEchoCountRef.current--;
+            return;
+        }
         schemes.setActiveGridSize(gridHook.gridSize);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [gridHook.gridSize]);
@@ -211,7 +228,7 @@ const TileGridCanvas = () => {
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, [appMode, resetGridVacuumToAir]);
 
-    // ── File operations (inline — no longer delegated to useTileGridFileController) ──
+    // ── File operations ───────────────────────────────────────────────────────
 
     const handleCreateNewFile = useCallback((fileName: string, width: number, height: number, fullPath: string) => {
         schemes.openNewScheme(fileName, fullPath, height, width);
@@ -237,7 +254,6 @@ const TileGridCanvas = () => {
     const handleSaveAs = useCallback(async (filePath: string) => {
         try {
             await saveGridToFile(gridHook.grid, filePath);
-            // Derive name from path
             const parts = filePath.split(/[\\/]/);
             const name = parts[parts.length - 1].replace('.json', '');
             schemes.markSaved(name, filePath);
@@ -263,9 +279,29 @@ const TileGridCanvas = () => {
 
     // ── Close tab ─────────────────────────────────────────────────────────────
 
+    // If the tab is dirty we show a React modal (window.confirm is blocked by
+    // Tauri and returns false immediately). The modal sets pendingCloseTabId;
+    // confirming it calls schemes.closeTab and clears the pending id.
     const handleCloseTab = useCallback((tabId: string) => {
+        const tab = tabsRef.current.find(t => t.id === tabId);
+        if (!tab) return;
+        if (tab.isDirty) {
+            setPendingCloseTabId(tabId);  // open the confirm dialog, do NOT close yet
+            return;
+        }
         schemes.closeTab(tabId);
     }, [schemes]);
+
+    const handleConfirmClose = useCallback(() => {
+        if (pendingCloseTabId) {
+            schemes.closeTab(pendingCloseTabId);
+        }
+        setPendingCloseTabId(null);
+    }, [pendingCloseTabId, schemes]);
+
+    const handleCancelClose = useCallback(() => {
+        setPendingCloseTabId(null);
+    }, []);
 
     // ── Interactions ──────────────────────────────────────────────────────────
 
@@ -325,7 +361,7 @@ const TileGridCanvas = () => {
 
     const selectedTileData = selectedTile ? gridHook.grid[selectedTile.row]?.[selectedTile.col] : null;
 
-    // ── Debug helpers exposed in browser console ─────────────────────────────
+    // ── Debug helpers exposed in browser console ──────────────────────────────
     useEffect(() => {
         const toDebugSnapshot = (tile: typeof gridHook.grid[number][number], row: number, col: number) => {
             const componentId = tile.component?.id ?? null;
@@ -568,6 +604,19 @@ const TileGridCanvas = () => {
             {activeDialog === 'open' && (
                 <OpenFileDialog onClose={() => setActiveDialog(null)} onOpen={handleOpen} />
             )}
+            {pendingCloseTabId && (() => {
+                const tab = tabsRef.current.find(t => t.id === pendingCloseTabId);
+                return (
+                    <ConfirmDialog
+                        title="Unsaved changes"
+                        message={`"${tab?.name || 'Untitled'}" has unsaved changes. Close anyway?`}
+                        confirmLabel="Close anyway"
+                        cancelLabel="Cancel"
+                        onConfirm={handleConfirmClose}
+                        onCancel={handleCancelClose}
+                    />
+                );
+            })()}
         </div>
     );
 };

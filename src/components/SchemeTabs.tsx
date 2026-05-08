@@ -16,20 +16,12 @@ const SchemeTabs = ({tabs = [], activeTabId, onSelectTab, onCloseTab, onNewSchem
 
     if (!tabs || tabs.length === 0) return null;
 
-    // Determine how much space each tab can get.
-    // With many tabs we compress: hide name at ≤160px/tab, show icon-only at ≤80px/tab.
-    // We calculate a "budget" per tab based on approximate container width.
-    // In practice Tailwind handles most of this via min-w / max-w + truncate.
-
+    // Dirty check and confirm dialog are intentionally NOT here.
+    // They live in TileGridCanvas.handleCloseTab so they always read live state
+    // and cannot fire after the tab has already been removed.
     const handleClose = (e: React.MouseEvent, tab: SchemeTab) => {
         e.stopPropagation();
         e.preventDefault();
-        if (tab.isDirty) {
-            const confirmed = window.confirm(
-                `"${tab.name || 'Untitled'}" has unsaved changes. Close anyway?`
-            );
-            if (!confirmed) return;
-        }
         onCloseTab(tab.id);
     };
 
