@@ -3,14 +3,14 @@ import Header from './Header';
 import NewFileDialog from './NewFileDialog';
 import SaveAsDialog from './SaveAsDialog';
 import OpenFileDialog from './OpenFileDialog';
+import SchemeTabs from './SchemeTabs';
 import ComponentPalette from './panels/ComponentPalette';
 import InfoPanel from './panels/InfoPanel';
 import TileGrid from './grid/TileGrid';
 import {useGrid} from '../hooks/useGrid';
-import {useFileOperations} from '../hooks/useFileOperations';
+import {useSchemes} from '../hooks/useSchemes';
 import {useTileLayout} from '../hooks/useTileLayout';
 import {useGridInteractions} from '../hooks/useGridInteractions';
-import {useTileGridFileController} from '../hooks/useTileGridFileController';
 import {usePanelDragDrop} from '../hooks/usePanelDragDrop';
 import {usePanelLayout} from '../hooks/usePanelLayout';
 import {AppMode, Component, PanelId, PanelSide, TilePosition} from '../types';
@@ -23,6 +23,7 @@ import {VACUUM_STATES} from '../services/simulation/vacuumPolicy';
 import {getDefaultControlState} from '../utils/componentMetadata';
 import {getConnectedNeighborDirections} from '../utils/connectionHelpers';
 import {isHvPump, isValve, isVentingValve} from '../utils/componentMetadata';
+import {loadGridFromFile, saveGridToFile} from '../services/fileService';
 
 // ─── Dialog state ─────────────────────────────────────────────────────────────
 
@@ -46,13 +47,63 @@ const TileGridCanvas = () => {
      */
     const [blockedTileKeys, setBlockedTileKeys] = useState<Set<string>>(new Set());
 
-    // Start with 0×0 — no grid until the user creates or opens a scheme
-    const gridHook = useGrid(0, 0);
-    const fileOps = useFileOperations();
-    const {panelLayout, panelIdsBySide, movePanelToSide, togglePanel, focusPanel, getActivePanelId} = usePanelLayout();
+    // ── Multi-tab scheme management ───────────────────────────────────────────
 
-    // Whether a scheme is currently loaded (grid has actual dimensions)
+    const schemes = useSchemes();
+
+    // Single shared gridHook – its state is driven by the active tab
+    const gridHook = useGrid(0, 0);
+
+    // Guard: when we're loading a tab's grid INTO gridHook we should not
+    // immediately echo it back into the tab (which would mark it dirty).
+    const isLoadingTabRef = useRef(false);
+    const prevTabIdRef = useRef<string | null>(null);
+
+    // When the active tab changes, sync the gridHook to that tab's data
+    useEffect(() => {
+        if (prevTabIdRef.current === schemes.activeTabId) return;
+        prevTabIdRef.current = schemes.activeTabId;
+
+        if (!schemes.activeTab) {
+            gridHook.resetGrid(0, 0);
+            return;
+        }
+        // Load the tab's grid into the hook (suppress echo-back)
+        isLoadingTabRef.current = true;
+        gridHook.setGrid(schemes.activeTab.grid);
+        gridHook.setGridSize(schemes.activeTab.gridSize);
+        // Reset interaction state
+        setSelectedTile(null);
+        setBlockedTileKeys(new Set());
+        if (appMode === 'simulation') {
+            setAppMode('editor');
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [schemes.activeTabId]);
+
+    // Whenever gridHook.grid changes (user edits), push it back into the active tab
+    useEffect(() => {
+        if (!schemes.activeTabId) return;
+        if (isLoadingTabRef.current) {
+            isLoadingTabRef.current = false;
+            return;
+        }
+        schemes.setActiveGrid(gridHook.grid);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [gridHook.grid]);
+
+    // Whenever gridHook.gridSize changes (add/remove row/col), push it into the active tab
+    useEffect(() => {
+        if (!schemes.activeTabId) return;
+        schemes.setActiveGridSize(gridHook.gridSize);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [gridHook.gridSize]);
+
+    // ── Derived scheme state ──────────────────────────────────────────────────
+
     const hasActiveScheme = gridHook.gridSize.rows > 0 && gridHook.gridSize.cols > 0;
+    const currentFileName = schemes.activeTab?.name ?? '';
+    const currentFilePath = schemes.activeTab?.filePath ?? '';
 
     // ── Validation & layout ───────────────────────────────────────────────────
 
@@ -94,8 +145,8 @@ const TileGridCanvas = () => {
 
     // ── Auto-focus Info panel when a tile is inspected ────────────────────────
 
-    // When both panels are stacked on the same side (tab mode), automatically
-    // switch to the Info panel so the user doesn't have to click over manually.
+    const {panelLayout, panelIdsBySide, movePanelToSide, togglePanel, focusPanel, getActivePanelId} = usePanelLayout();
+
     useEffect(() => {
         if (!selectedTile) return;
         focusPanel('infoPanel');
@@ -160,19 +211,66 @@ const TileGridCanvas = () => {
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, [appMode, resetGridVacuumToAir]);
 
-    // ── Interactions & file operations ────────────────────────────────────────
+    // ── File operations (inline — no longer delegated to useTileGridFileController) ──
+
+    const handleCreateNewFile = useCallback((fileName: string, width: number, height: number, fullPath: string) => {
+        schemes.openNewScheme(fileName, fullPath, height, width);
+        setSelectedComponent(undefined);
+        setActiveDialog(null);
+    }, [schemes]);
+
+    const handleSave = useCallback(async () => {
+        if (!schemes.activeTab) return;
+        if (!currentFilePath) {
+            setActiveDialog('saveAs');
+            return;
+        }
+        try {
+            await saveGridToFile(gridHook.grid, currentFilePath);
+            schemes.markSaved();
+            alert('Board saved successfully!');
+        } catch (err) {
+            alert('Failed to save: ' + err);
+        }
+    }, [schemes, currentFilePath, gridHook.grid]);
+
+    const handleSaveAs = useCallback(async (filePath: string) => {
+        try {
+            await saveGridToFile(gridHook.grid, filePath);
+            // Derive name from path
+            const parts = filePath.split(/[\\/]/);
+            const name = parts[parts.length - 1].replace('.json', '');
+            schemes.markSaved(name, filePath);
+            setActiveDialog(null);
+            alert('Board saved successfully!');
+        } catch (err) {
+            alert('Failed to save: ' + err);
+        }
+    }, [schemes, gridHook.grid]);
+
+    const handleOpen = useCallback(async (filePath: string) => {
+        try {
+            const result = await loadGridFromFile(filePath);
+            const parts = filePath.split(/[\\/]/);
+            const name = parts[parts.length - 1].replace('.json', '');
+            schemes.openLoadedScheme(name, filePath, result.grid, result.height, result.width);
+            setActiveDialog(null);
+        } catch (err) {
+            console.error('Failed to load file:', err);
+            alert('Could not load the file. Check the console for details.');
+        }
+    }, [schemes]);
+
+    // ── Close tab ─────────────────────────────────────────────────────────────
+
+    const handleCloseTab = useCallback((tabId: string) => {
+        schemes.closeTab(tabId);
+    }, [schemes]);
+
+    // ── Interactions ──────────────────────────────────────────────────────────
 
     const {handleMouseDown, handleMouseMove, handleMouseUp, handleRightClick, handleControlClick} =
         useGridInteractions({gridHook, selectedComponent, setSelectedTile, appMode});
-
-    const {handleCreateNewFile, handleSave, handleSaveAs, handleOpen} =
-        useTileGridFileController({
-            fileOps,
-            gridHook,
-            setShowSaveAsDialog: (show: boolean) => setActiveDialog(show ? 'saveAs' : null),
-            setShowOpenFileDialog: (show: boolean) => setActiveDialog(show ? 'open' : null),
-            setSelectedComponent,
-        });
 
     // ── Container resize tracking ─────────────────────────────────────────────
 
@@ -247,7 +345,7 @@ const TileGridCanvas = () => {
             };
         };
 
-        window.dpDebug = {
+        (window as any).dpDebug = {
             getTile: (row: number, col: number) => {
                 const tile = gridHook.grid[row]?.[col];
                 if (!tile) return null;
@@ -260,7 +358,7 @@ const TileGridCanvas = () => {
         };
 
         return () => {
-            delete window.dpDebug;
+            delete (window as any).dpDebug;
         };
     }, [gridHook.grid]);
 
@@ -290,7 +388,7 @@ const TileGridCanvas = () => {
                 appMode={appMode}
             />
         );
-    }, [errorLookup, gridHook.clearGrid, gridHook.grid, gridHook.swapHvPumpInlet, handleControlClick, isSelectedTileFlickering, selectedComponent, selectedTile, selectedTileData, appMode]);
+    }, [errorLookup, gridHook, handleControlClick, isSelectedTileFlickering, selectedComponent, selectedTile, selectedTileData, appMode]);
 
     const renderSide = useCallback((side: PanelSide) => {
         const panelIds = panelIdsBySide[side];
@@ -376,29 +474,27 @@ const TileGridCanvas = () => {
                 {renderSide('left')}
 
                 {/* Grid canvas or empty state */}
-                <div className={`flex-1 flex flex-col min-w-0 bg-white rounded-lg shadow-lg p-4 my-2 transition-all ${dropPreviewSide ? 'ring-2 ring-blue-300 ring-offset-1' : ''} ${appMode === 'simulation' ? 'ring-2 ring-green-400/40' : ''}`}>
-                    {hasActiveScheme && (
-                        <div className="flex items-center justify-between mb-2">
-                            <h2 className="text-lg font-semibold text-gray-700">System Diagram</h2>
-                            <div className="flex items-center gap-3">
-                                {appMode === 'simulation' && (
-                                    <span className="text-xs text-green-600 font-medium flex items-center gap-1">
-                                        <span className="inline-block w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse" />
-                                        Simulation running
-                                    </span>
-                                )}
-                                {fileOps.currentFileName && (
-                                    <div className="text-xs text-gray-600">
-                                        <span className="font-semibold">File:</span> {fileOps.currentFileName}.json
-                                    </div>
-                                )}
-                            </div>
-                        </div>
-                    )}
+                <div className={`flex-1 flex flex-col min-w-0 bg-white rounded-lg shadow-lg my-2 overflow-hidden transition-all ${dropPreviewSide ? 'ring-2 ring-blue-300 ring-offset-1' : ''} ${appMode === 'simulation' ? 'ring-2 ring-green-400/40' : ''}`}>
 
+                    {/* ── Tab bar (inside canvas, above the grid) ── */}
+                    <SchemeTabs
+                        tabs={schemes.tabs}
+                        activeTabId={schemes.activeTabId}
+                        onSelectTab={id => {
+                            if (id === schemes.activeTabId) return;
+                            schemes.setActiveGrid(gridHook.grid);
+                            schemes.setActiveGridSize(gridHook.gridSize);
+                            schemes.setActiveTabId(id);
+                        }}
+                        onCloseTab={handleCloseTab}
+                        onNewScheme={() => setActiveDialog('new')}
+                        appMode={appMode}
+                    />
+
+                    {/* ── Grid area ── */}
                     <div
                         ref={containerRef}
-                        className={`flex-1 rounded-lg overflow-hidden flex items-center justify-center transition-colors ${
+                        className={`flex-1 overflow-hidden flex items-center justify-center transition-colors ${
                             hasActiveScheme
                                 ? (appMode === 'simulation' ? 'bg-gray-900/5' : 'bg-gray-200')
                                 : 'bg-gray-50 border-2 border-dashed border-gray-200 flex-col'
@@ -464,7 +560,7 @@ const TileGridCanvas = () => {
             )}
             {activeDialog === 'saveAs' && (
                 <SaveAsDialog
-                    initialFileName={fileOps.currentFileName || 'untitled'}
+                    initialFileName={currentFileName || 'untitled'}
                     onClose={() => setActiveDialog(null)}
                     onSaveAs={handleSaveAs}
                 />
