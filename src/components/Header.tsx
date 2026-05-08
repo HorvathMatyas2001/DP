@@ -19,6 +19,7 @@ interface HeaderProps {
     onToggleMode: () => void;
     hasBlockedAttempt: boolean;
     gridSize: GridSize;
+    hasActiveScheme: boolean;
 }
 
 const Header = ({
@@ -38,6 +39,7 @@ const Header = ({
                     onToggleMode,
                     hasBlockedAttempt,
                     gridSize,
+                    hasActiveScheme,
                 }: HeaderProps) => {
     const [showFileMenu, setShowFileMenu] = useState(false);
     const [showEditMenu, setShowEditMenu] = useState(false);
@@ -99,8 +101,20 @@ const Header = ({
                         <div className="absolute left-0 mt-1 w-48 bg-white text-gray-800 rounded shadow-lg z-50">
                             <button onClick={() => { onNew(); closeAll(); }} className="w-full text-left px-4 py-2 hover:bg-gray-100">New</button>
                             <button onClick={() => { onOpen(); closeAll(); }} className="w-full text-left px-4 py-2 hover:bg-gray-100">Open</button>
-                            <button onClick={() => { onSave(); closeAll(); }} className="w-full text-left px-4 py-2 hover:bg-gray-100">Save</button>
-                            <button onClick={() => { onSaveAs(); closeAll(); }} className="w-full text-left px-4 py-2 hover:bg-gray-100">Save As</button>
+                            <button
+                                onClick={() => { if (hasActiveScheme) { onSave(); closeAll(); } }}
+                                disabled={!hasActiveScheme}
+                                className={menuBtnClass(!hasActiveScheme)}
+                            >
+                                Save
+                            </button>
+                            <button
+                                onClick={() => { if (hasActiveScheme) { onSaveAs(); closeAll(); } }}
+                                disabled={!hasActiveScheme}
+                                className={menuBtnClass(!hasActiveScheme)}
+                            >
+                                Save As
+                            </button>
                         </div>
                     )}
                 </div>
