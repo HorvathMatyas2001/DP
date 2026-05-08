@@ -6,6 +6,7 @@ import {getTileErrors, ValidationErrorMap} from '../../utils/validationHelpers';
 import {getVacuumDisplay} from '../../utils/componentMetadata';
 import {isHvPump, isValve, isVentingValve} from '../../utils/componentMetadata';
 import {directionArrow, getHvPumpDirections, getHvPumpSideVacuum} from '../../utils/hvPumpHelpers';
+import {getValveSegments} from '../../utils/valveVisualization';
 
 interface InfoPanelProps {
     selectedTile: TilePosition | null;
@@ -65,6 +66,11 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
         : null;
     const outletVacuum = hvPumpDirs
         ? getHvPumpSideVacuum(grid, selectedTile.row, selectedTile.col, hvPumpDirs.outlet)
+        : null;
+
+    // Regular valve side vacuum info
+    const valveSegments = (isValve(component.id) && !isVentingValve(component.id) && grid)
+        ? getValveSegments(grid, tile, selectedTile.row, selectedTile.col)
         : null;
 
     return (
@@ -173,6 +179,50 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
                                 ) : (
                                     <div className="px-3 py-2 text-[10px] text-gray-400 italic">
                                         Connect both ports to assign inlet / outlet
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
+                        {/* Valve side vacuum display */}
+                        {isValve(component.id) && !isVentingValve(component.id) && (
+                            <div className="w-full rounded-lg border border-gray-200 bg-gray-50 overflow-hidden">
+                                {valveSegments && valveSegments.length === 2 ? (
+                                    <>
+                                        {/* Side A */}
+                                        <div className="px-3 py-2 flex flex-wrap justify-between items-center gap-2 border-b border-gray-200">
+                                            <span className="text-xs font-medium text-gray-600">
+                                                {directionArrow(valveSegments[0].direction)} Side A
+                                            </span>
+                                            <span
+                                                className="text-[10px] font-bold px-2 py-0.5 rounded"
+                                                style={{
+                                                    backgroundColor: valveSegments[0].vacuum ? getVacuumDisplay(valveSegments[0].vacuum).color : '#f3f4f6',
+                                                    color: valveSegments[0].vacuum ? getVacuumDisplay(valveSegments[0].vacuum).textColor : '#374151',
+                                                }}
+                                            >
+                                                {valveSegments[0].vacuum ? getVacuumDisplay(valveSegments[0].vacuum).label : '—'}
+                                            </span>
+                                        </div>
+                                        {/* Side B */}
+                                        <div className="px-3 py-2 flex flex-wrap justify-between items-center gap-2">
+                                            <span className="text-xs font-medium text-gray-600">
+                                                {directionArrow(valveSegments[1].direction)} Side B
+                                            </span>
+                                            <span
+                                                className="text-[10px] font-bold px-2 py-0.5 rounded"
+                                                style={{
+                                                    backgroundColor: valveSegments[1].vacuum ? getVacuumDisplay(valveSegments[1].vacuum).color : '#f3f4f6',
+                                                    color: valveSegments[1].vacuum ? getVacuumDisplay(valveSegments[1].vacuum).textColor : '#374151',
+                                                }}
+                                            >
+                                                {valveSegments[1].vacuum ? getVacuumDisplay(valveSegments[1].vacuum).label : '—'}
+                                            </span>
+                                        </div>
+                                    </>
+                                ) : (
+                                    <div className="px-3 py-2 text-[10px] text-gray-400 italic">
+                                        Connect both ports to show side vacuum
                                     </div>
                                 )}
                             </div>
