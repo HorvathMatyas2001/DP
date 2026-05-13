@@ -1,7 +1,6 @@
 import {Grid, TilePosition} from '../types';
 import {cloneGrid} from '../utils/gridHelpers';
 import {
-    applyUnsafeVacuum,
     applyVentingVacuum,
     asVacuumState,
     getPumpVacuumLevel,
@@ -27,7 +26,7 @@ import {
 } from '../utils/graphTraversal';
 import {getHvPumpDirections} from '../utils/hvPumpHelpers';
 import {getConnectedNeighborDirections, normalizeBidirectionalConnections} from '../utils/connectionHelpers';
-import {getDirectionBetween, getNeighborPosition, getOppositeDirection} from '../utils/direction';
+import {Direction,} from '../utils/direction';
 import {
     buildLayerGraphs,
     createPortNodeId,
@@ -108,31 +107,6 @@ const hasConflictingNonHvPumps = (grid: Grid, tiles: TilePosition[]): boolean =>
 };
 
 /**
- * The strongest vacuum present among the given tiles, using the shared
- * persistence priority (AIR < FORE_VACUUM < HIGH_VACUUM < Undefined).
- */
-const findStrongestVacuum = (grid: Grid, tiles: TilePosition[]): VacuumState => {
-    let strongest: VacuumState = VACUUM_STATES.AIR;
-    for (const {row, col} of tiles) {
-        const v = asVacuumState(grid[row][col].state.vacuum);
-        if (VACUUM_PERSISTENCE_PRIORITY[v] > VACUUM_PERSISTENCE_PRIORITY[strongest]) {
-            strongest = v;
-        }
-    }
-    return strongest;
-};
-
-/** Get all port IDs belonging to a single tile (one for single-port, two for dual-port). */
-const getTilePortIds = (grid: Grid, row: number, col: number): PortNodeId[] => {
-    const tile = grid[row][col];
-    if (!tile.component) return [];
-    if (isDualPortComponent(tile.component.id)) {
-        return [createPortNodeId(row, col, 'A'), createPortNodeId(row, col, 'B')];
-    }
-    return [createPortNodeId(row, col)];
-};
-
-/**
  * True if opening this valve would join two systems that have different
  * types of active non-HV pumps on each side.
  */
@@ -180,32 +154,41 @@ const isConflictingPumpBridgeValve = (grid: Grid, row: number, col: number): boo
 
 /**
  * When no active pump is running in a system, vacuum persists at the
- * strongest level present among single-port tiles. Dual-port tiles take
- * the same level on both sides (we're on the AIR layer, so HV pumps
- * remain transparent here).
+ * strongest level present — read from oldGrid (the pre-recalculation state)
+ * so we see accurate per-side values rather than stale tile.state.vacuum
+ * (which is null for dual-port tiles after finalizeTileVacuumState ran last cycle).
  */
-const applyPersistentVacuum = (grid: Grid, tiles: TilePosition[], layers: VacuumLayers): void => {
+const applyPersistentVacuum = (
+    grid: Grid,
+    layers: VacuumLayers,
+    oldGrid: Grid,
+    systemPortNodes: PortNodeId[],
+): void => {
     const airLayer = layers.get(VACUUM_STATES.AIR)!;
 
-    const singlePortTiles = tiles.filter(({row, col}) => {
-        const id = grid[row][col].component?.id;
-        return id && !isDualPortComponent(id);
-    });
+    let strongest: VacuumState = VACUUM_STATES.AIR;
 
-    const strongest = findStrongestVacuum(grid, singlePortTiles);
+    for (const nodeId of systemPortNodes) {
+        const node = airLayer.nodes.get(nodeId);
+        if (!node) continue;
+        const oldTile = oldGrid[node.tileRow]?.[node.tileCol];
+        if (!oldTile?.component) continue;
 
-    const allPortNodes: PortNodeId[] = [];
-    const visited = new Set<PortNodeId>();
+        let v: VacuumState;
+        if (node.direction && oldTile.state.vacuumSides) {
+            // Dual-port: read the specific side that belongs to this system
+            v = asVacuumState(oldTile.state.vacuumSides[node.direction]);
+        } else {
+            v = asVacuumState(oldTile.state.vacuum);
+        }
 
-    for (const {row, col} of tiles) {
-        for (const portId of getTilePortIds(grid, row, col)) {
-            if (!visited.has(portId) && airLayer.nodes.has(portId)) {
-                allPortNodes.push(portId);
-                visited.add(portId);
-            }
+        if (VACUUM_PERSISTENCE_PRIORITY[v] > VACUUM_PERSISTENCE_PRIORITY[strongest]) {
+            strongest = v;
         }
     }
-    applyVacuumToPortNodes(grid, airLayer, allPortNodes, strongest);
+
+    // Write only to the port nodes actually in this system
+    applyVacuumToPortNodes(grid, airLayer, systemPortNodes, strongest);
 };
 
 // ─── HV pump inlet check ─────────────────────────────────────────────────────
@@ -362,10 +345,10 @@ const applyVacuumToSystem = (
             if (wasProducing) {
                 applyVacuumToPortNodes(grid, airLayer, systemPortNodes, VACUUM_STATES.Undefined);
             } else {
-                applyPersistentVacuum(grid, allTiles, layers);
+                applyPersistentVacuum(grid, layers, oldGrid, systemPortNodes);
             }
         } else {
-            applyPersistentVacuum(grid, allTiles, layers);
+            applyPersistentVacuum(grid, layers, oldGrid, systemPortNodes);
         }
     }
 };
@@ -383,24 +366,6 @@ const resetEmptyTileVacuum = (grid: Grid): void => {
  * of the directly connected neighbor port. Keeps valve visualization
  * consistent with the adjacent network.
  */
-const syncValveSideVacuumFromNeighbors = (grid: Grid): void => {
-    grid.forEach((row, rowIndex) =>
-        row.forEach((tile, colIndex) => {
-            const id = tile.component?.id;
-            if (!id || !isValve(id) || isVentingValve(id)) return;
-            if (!tile.state.vacuumSides) tile.state.vacuumSides = {};
-
-            for (const dir of getConnectedNeighborDirections(grid, rowIndex, colIndex)) {
-                const {row: nRow, col: nCol} = getNeighborPosition(rowIndex, colIndex, dir);
-                const neighbor = grid[nRow]?.[nCol];
-                if (!neighbor?.component) continue;
-
-                const neighborSide = neighbor.state.vacuumSides?.[getOppositeDirection(dir)];
-                tile.state.vacuumSides[dir] = neighborSide ?? asVacuumState(neighbor.state.vacuum);
-            }
-        }),
-    );
-};
 
 // ─── Bridge-valve hazard detection ────────────────────────────────────────────
 // NOTE: These still use the old graphTraversal functions. They can be
@@ -443,39 +408,12 @@ const isBridgeValveHazard = (grid: Grid, row: number, col: number): boolean => {
 
 const collectBridgeValveSideStates = (grid: Grid, row: number, col: number): Set<VacuumState> | null => {
     if (!isOpenBridgeValve(grid, row, col)) return null;
-
-    const blockedKey = createPositionKey(row, col);
-    const neighbors = getConnectedNeighbors(grid, row, col);
-    if (neighbors.length < 2) return null;
-
-    const componentVisited = new Set<string>();
-    const sideVacuumStates = new Set<VacuumState>();
-
-    for (const neighbor of neighbors) {
-        const neighborKey = createTileKey(neighbor);
-        if (componentVisited.has(neighborKey)) continue;
-
-        // 'hv_barrier' so each side stops at HV pump boundaries.
-        const sideTiles = getConnectedTilesExcluding(
-            grid, neighbor.row, neighbor.col, blockedKey, componentVisited, 'hv_barrier',
-        );
-
-        if (sideTiles.length === 0) {
-            // Blocked immediately by an HV pump. Read its per-side vacuum
-            // facing this valve to get precise vacuum on this side.
-            const neighborTile = grid[neighbor.row]?.[neighbor.col];
-            if (neighborTile?.component && isHvPump(neighborTile.component.id)) {
-                const dirTowardValve = getDirectionBetween(neighbor.row, neighbor.col, row, col);
-                const hvSideVacuum = neighborTile.state.vacuumSides?.[dirTowardValve];
-                sideVacuumStates.add(hvSideVacuum ?? asVacuumState(neighborTile.state.vacuum));
-                componentVisited.add(neighborKey);
-            }
-            continue;
-        }
-
-        sideVacuumStates.add(findStrongestVacuum(grid, sideTiles));
-    }
-    return sideVacuumStates;
+    const tile = grid[row][col];
+    const sides = tile.state.vacuumSides;
+    if (!sides) return null;
+    const dirs = Object.keys(sides) as Direction[];
+    if (dirs.length < 2) return null;
+    return new Set(dirs.map(d => asVacuumState(sides[d])));
 };
 
 const isMixedPressureBridgeValve = (grid: Grid, row: number, col: number): boolean => {
@@ -567,23 +505,25 @@ const getAirVacuumBridgeValvePositions = (grid: Grid): TilePosition[] => {
     return valves;
 };
 
-const applyMixedPressureBridgeVacuum = (grid: Grid, valves: TilePosition[]): void => {
+const applyMixedPressureBridgeVacuum = (
+    grid: Grid,
+    valves: TilePosition[],
+    layers: VacuumLayers,
+): void => {
+    const airLayer = layers.get(VACUUM_STATES.AIR)!;
+
     for (const {row, col} of valves) {
-        const affectedTiles = getConnectedTiles(grid, row, col, new Set(), 'pump');
-        applyUnsafeVacuum(grid, affectedTiles);
+        // Use the AIR-layer graph to find exactly which port nodes are in the
+        // same system as this open bridge valve. Closed valves are already
+        // disconnected in this layer, so only the correct segment gets stamped.
+        const startPortId = createPortNodeId(row, col, 'A'); // either port works — they're merged when open
+        if (!airLayer.nodes.has(startPortId)) continue;
 
-        // applyUnsafeVacuum only writes tile.state.vacuum; stamp the
-        // per-side map on dual-port tiles too so visualization matches.
-        for (const {row: r, col: c} of affectedTiles) {
-            const t = grid[r][c];
-            if (!t.component) continue;
-            if (!isDualPortComponent(t.component.id)) continue;
-            if (!t.state.vacuumSides) continue;
+        const reachable = getReachablePortNodes(airLayer, startPortId, new Set());
+        applyVacuumToPortNodes(grid, airLayer, reachable, VACUUM_STATES.Undefined);
 
-            for (const dir of Object.keys(t.state.vacuumSides) as (keyof typeof t.state.vacuumSides)[]) {
-                t.state.vacuumSides[dir] = VACUUM_STATES.Undefined;
-            }
-        }
+        // Also stamp per-side on dual-port tiles in the reachable set
+        // (applyVacuumToPortNodes already does this via node.direction)
     }
 };
 
@@ -677,12 +617,11 @@ export const recalculateSimulationState = (grid: Grid): Grid => {
         );
     }
 
-    applyMixedPressureBridgeVacuum(newGrid, mixedPressureValves);
-    applyMixedPressureBridgeVacuum(newGrid, airVacuumValves);
+    applyMixedPressureBridgeVacuum(newGrid, mixedPressureValves, layers);
+    applyMixedPressureBridgeVacuum(newGrid, airVacuumValves, layers);
 
     resetEmptyTileVacuum(newGrid);
     finalizeTileVacuumState(newGrid);
-    syncValveSideVacuumFromNeighbors(newGrid);
 
     return newGrid;
 };
