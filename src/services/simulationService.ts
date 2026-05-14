@@ -1,7 +1,6 @@
 import {Grid, TilePosition} from '../types';
 import {cloneGrid} from '../utils/gridHelpers';
 import {
-    applyVentingVacuum,
     asVacuumState,
     getPumpVacuumLevel,
     VACUUM_PERSISTENCE_PRIORITY,
@@ -647,8 +646,26 @@ export const deactivatePump = (grid: Grid, row: number, col: number): Simulation
     newGrid[row][col].state.control = 'off';
 
     if (isPumpingStand(newGrid[row][col].component?.id)) {
-        const connectedTiles = getConnectedTiles(newGrid, row, col, new Set(), 'pump');
-        applyVentingVacuum(newGrid, connectedTiles);
+        // Build the layered graph with the pump already off, so we get the
+        // correct AIR-layer system boundaries (closed valves = hard stops).
+        const layers = buildLayerGraphs(newGrid);
+        const airLayer = layers.get(VACUUM_STATES.AIR)!;
+
+        // Find the port node for the pumping stand (single-port component).
+        const standPortId = createPortNodeId(row, col);
+        if (airLayer.nodes.has(standPortId)) {
+            // All port nodes reachable from the stand in the AIR layer —
+            // this correctly includes open valves and HV pumps as transparent,
+            // and stops at closed valves.
+            const reachable = getReachablePortNodes(airLayer, standPortId, new Set());
+            // Stamp AIR on every port in this system, including vacuumSides
+            // on dual-port tiles — so recalculateSimulationState sees AIR
+            // in oldGrid and persists it correctly.
+            applyVacuumToPortNodes(newGrid, airLayer, reachable, VACUUM_STATES.AIR);
+
+            // Also stamp tile.state.vacuum for single-port tiles (applyVacuumToPortNodes
+            // already does this, but we need it on the grid before recalculate reads it).
+        }
     }
 
     return {updatedGrid: recalculateSimulationState(newGrid), errors: []};
