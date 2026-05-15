@@ -61,3 +61,10 @@ npm run tauri build
 - [Tauri](https://tauri.app/) — desktop app framework
 - [React](https://react.dev/) + [TypeScript](https://www.typescriptlang.org/) — frontend
 - [Tailwind CSS](https://tailwindcss.com/) — styling
+
+
+## User Manual
+
+A user manual for the application is available detailing installation, component reference, simulation mode, and the safety warning system.
+
+[View User Manual](https://github.com/HorvathMatyas2001/dpPaper/blob/master/UserManual/UserManual.md)
